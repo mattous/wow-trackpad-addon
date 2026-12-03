@@ -51,6 +51,8 @@ test("Initializes defaults and movement overrides on load", function()
     assertEq(TrackpadSteerDB.guardModifierTraps, true)
     assertEq(TrackpadSteerDB.ignoreOverUI, true)
     assertEq(TrackpadSteerDB.autoPause, true)
+    assertEq(TrackpadSteerDB.showStartupMessage, true)
+    assertEq(#env.chatMessages, 1, "Should print startup message by default")
 
     local ov = env.getOverrides()
     assertEq(ov["SHIFT-SPACE"], "JUMP", "SHIFT-SPACE should override to JUMP")
@@ -334,7 +336,7 @@ test("Native Options panel registers all controls, applies changes, and syncs wi
 
     assertEq(#env.settings.registeredCategories, 1, "Should register TrackpadSteer settings category")
     assertEq(env.settings.registeredCategories[1].name, "TrackpadSteer")
-    assertEq(#env.settings.controls, 11, "Should register all 11 option controls")
+    assertEq(#env.settings.controls, 12, "Should register all 12 option controls")
 
     -- Dropdown options should list all 10 modifier keys
     local holdCtrl
@@ -378,6 +380,20 @@ test("Native Options panel registers all controls, applies changes, and syncs wi
     -- Slash commands notify Blizzard Settings so the panel stays in sync
     env.slash("enable")
     assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_ENABLED")
+end)
+
+test("Startup chat message can be disabled via setting and /ts startup", function()
+    local env = MockWoW.create({
+        savedDB = { showStartupMessage = false },
+    })
+    env.loadAddon()
+
+    assertEq(TrackpadSteerDB.showStartupMessage, false)
+    assertEq(#env.chatMessages, 0, "Should not print startup message when disabled")
+
+    env.slash("startup")
+    assertEq(TrackpadSteerDB.showStartupMessage, true)
+    assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_STARTUP_MSG")
 end)
 
 io.write(string.format("\nResults: %d passed, %d failed\n", passed, failed))

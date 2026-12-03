@@ -21,6 +21,7 @@ local DEFAULTS = {
     ignoreOverUI = true,   -- Don't start modifier steer/orbit when cursor is over UI (allows Shift/Ctrl-clicking chat, bags, etc.)
     autoPause = true,      -- Auto-pause toggle steering when menus, bags, map, or chat are open
     showIndicator = true,  -- Show subtle on-screen pill while Toggle Mode is active
+    showStartupMessage = true, -- Print a chat status line when the addon loads
 }
 
 -- Supported modifier keys and their live state-check functions
@@ -106,6 +107,7 @@ local SETTING_VARS = {
     ignoreOverUI = "TRACKPADSTEER_IGNORE_OVER_UI",
     autoPause = "TRACKPADSTEER_AUTO_PAUSE",
     showIndicator = "TRACKPADSTEER_SHOW_INDICATOR",
+    showStartupMessage = "TRACKPADSTEER_STARTUP_MSG",
 }
 
 -- Default Blizzard modifier shortcuts that commonly misfire while holding steering/camera modifiers.
@@ -852,6 +854,12 @@ local function InitSettingsPanel()
         end
     )
 
+    addCheckbox(
+        "showStartupMessage",
+        "Show Startup Chat Message",
+        "Prints a brief TrackpadSteer status message in chat when logging in or reloading."
+    )
+
     Settings.RegisterAddOnCategory(category)
 end
 
@@ -905,9 +913,11 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         UpdateMovementOverrides()
         InitSettingsPanel()
 
-        local holdCfg = MODIFIER_CONFIG[db.holdKey]
-        local camCfg = MODIFIER_CONFIG[db.cameraKey]
-        Print("Loaded. Hold |cffffff00" .. holdCfg.label .. "|r to steer, |cffffff00" .. camCfg.label .. "|r to move camera. Type |cffffff00/ts|r or open |cffffff00Options -> AddOns -> TrackpadSteer|r.")
+        if db.showStartupMessage then
+            local holdCfg = MODIFIER_CONFIG[db.holdKey]
+            local camCfg = MODIFIER_CONFIG[db.cameraKey]
+            Print("Loaded. Hold |cffffff00" .. holdCfg.label .. "|r to steer, |cffffff00" .. camCfg.label .. "|r to move camera. Type |cffffff00/ts|r or open |cffffff00Options -> AddOns -> TrackpadSteer|r.")
+        end
         return
     end
 
@@ -993,6 +1003,7 @@ local function PrintStatus()
     Print("  Toggle mode: " .. (toggleActive and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Auto-pause in menus/bags/chat: " .. (db.autoPause and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Toggle indicator: " .. (db.showIndicator and "|cff4fd1c5ON|r" or "OFF"))
+    Print("  Startup chat message: " .. (db.showStartupMessage and "|cff4fd1c5ON|r" or "OFF"))
 end
 
 local function PrintHelp()
@@ -1008,6 +1019,7 @@ local function PrintHelp()
     Print("  |cffffff00/ts uicheck|r - Toggle preserving Shift/Ctrl-click when hovering UI (chat, bags, etc.)")
     Print("  |cffffff00/ts autopause|r - Toggle auto-pause when menus/bags/chat open")
     Print("  |cffffff00/ts indicator|r - Toggle the on-screen status pill for Toggle Mode")
+    Print("  |cffffff00/ts startup|r - Toggle the startup chat message on login/reload")
     Print("  |cffffff00/ts enable|r / |cffffff00/ts disable|r - Enable or disable the addon")
     Print("  |cffffff00/ts status|r - Show current settings")
     Print("  Tip: You can also bind any regular key under |cffffff00Options -> Keybindings -> AddOns -> TrackpadSteer|r.")
@@ -1110,6 +1122,10 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         UpdateIndicator()
         NotifySettingChanged("showIndicator")
         Print("Toggle indicator: " .. (db.showIndicator and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
+    elseif cmd == "startup" then
+        db.showStartupMessage = not db.showStartupMessage
+        NotifySettingChanged("showStartupMessage")
+        Print("Startup chat message: " .. (db.showStartupMessage and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
     elseif cmd == "enable" then
         db.enabled = true
         SyncSteering()
