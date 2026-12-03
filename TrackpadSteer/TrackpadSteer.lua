@@ -15,6 +15,7 @@ local DEFAULTS = {
     holdKey = "SHIFT",     -- SHIFT, LSHIFT, RSHIFT, ALT, LALT, RALT, CTRL, LCTRL, RCTRL, NONE
     cameraKey = "CTRL",    -- Modifier key for orbiting the camera without turning your character
     flipKey = "ALT",       -- Modifier key to instantly flip the camera 180 degrees
+    steerDragThreshold = 6, -- Cursor movement (UI px) before modifier steering engages (0 = instant; >0 preserves Shift+Right-Click looting)
     camSpeed = 1.0,        -- Sensitivity multiplier for camera orbit (0.2 - 5.0)
     camInvertX = false,    -- Invert horizontal (left/right) camera orbit
     camInvertY = false,    -- Invert vertical (up/down) camera orbit
@@ -102,6 +103,7 @@ local SETTING_VARS = {
     holdKey = "TRACKPADSTEER_HOLD_KEY",
     cameraKey = "TRACKPADSTEER_CAMERA_KEY",
     flipKey = "TRACKPADSTEER_FLIP_KEY",
+    steerDragThreshold = "TRACKPADSTEER_DRAG_THRESHOLD",
     camSpeed = "TRACKPADSTEER_CAM_SPEED",
     camInvertX = "TRACKPADSTEER_CAM_INVERT_X",
     camInvertY = "TRACKPADSTEER_CAM_INVERT_Y",
@@ -128,6 +130,8 @@ local db = nil
 local settingsCategory = nil
 local heldModifiers = {}       -- Map of modifier key string -> true while held
 local holdModifierActive = false
+local holdModifierEngaged = false
+local holdStartX, holdStartY = nil, nil
 local holdBindingActive = false
 local cameraModifierActive = false
 local cameraBindingActive = false
@@ -423,6 +427,8 @@ local function SyncSteering()
         toggleActive = false
         togglePaused = false
         holdModifierActive = false
+        holdModifierEngaged = false
+        holdStartX, holdStartY = nil, nil
         holdBindingActive = false
         cameraModifierActive = false
         cameraBindingActive = false
@@ -433,7 +439,7 @@ local function SyncSteering()
         return
     end
 
-    local holdActive = holdModifierActive or holdBindingActive
+    local holdActive = (holdModifierActive and holdModifierEngaged) or holdBindingActive
     local cameraActive = cameraModifierActive or cameraBindingActive
     local effectiveToggle = false
 
@@ -486,6 +492,27 @@ end
 
 -- Frame update handler (only attached while steering, toggled, or orbiting camera)
 function frame.OnUpdateHandler(_, elapsed)
+    -- Engage modifier steering once cursor moves past the drag threshold (preserves Shift+Right-Click looting)
+    if holdModifierActive and not holdModifierEngaged and db and db.enabled then
+        if IsMouseButtonDown and IsMouseButtonDown() then
+            holdStartX, holdStartY = GetCursorPosition()
+        elseif not IsInputBlocked() then
+            local cx, cy = GetCursorPosition()
+            if not holdStartX or not holdStartY then
+                holdStartX, holdStartY = cx, cy
+            else
+                local scale = (UIParent and UIParent:GetEffectiveScale()) or 1
+                local dx = (cx - holdStartX) / scale
+                local dy = (cy - holdStartY) / scale
+                local threshold = db.steerDragThreshold or 0
+                if (dx * dx + dy * dy) >= (threshold * threshold) then
+                    holdModifierEngaged = true
+                    SyncSteering()
+                end
+            end
+        end
+    end
+
     -- Drive camera orbit smoothly every frame while camera key is held
     if cameraModifierActive or cameraBindingActive then
         UpdateCameraOrbit(elapsed)
@@ -503,6 +530,8 @@ function frame.OnUpdateHandler(_, elapsed)
         local cfg = MODIFIER_CONFIG[db.holdKey]
         if cfg and cfg.isDown and not cfg.isDown() then
             holdModifierActive = false
+            holdModifierEngaged = false
+            holdStartX, holdStartY = nil, nil
             modifierChanged = true
         end
     end
@@ -768,9 +797,45 @@ local function InitSettingsPanel()
         function()
             wipe(heldModifiers)
             holdModifierActive = false
+            holdModifierEngaged = false
+            holdStartX, holdStartY = nil, nil
             SyncSteering()
             UpdateMovementOverrides()
         end
+    )
+
+    local thresholdSetting = Settings.RegisterProxySetting(
+        category,
+        SETTING_VARS.steerDragThreshold,
+        varTypeNumber,
+        "Steer Drag Threshold",
+        DEFAULTS.steerDragThreshold,
+        function()
+            return db and db.steerDragThreshold or DEFAULTS.steerDragThreshold
+        end,
+        function(value)
+            if not db or type(value) ~= "number" then
+                return
+            end
+            local clamped = math.max(0, math.min(20, value))
+            db.steerDragThreshold = math.floor(clamped + 0.5)
+        end
+    )
+    local thresholdOptions = Settings.CreateSliderOptions(0, 20, 1)
+    if MinimalSliderWithSteppersMixin and MinimalSliderWithSteppersMixin.Label and thresholdOptions and thresholdOptions.SetLabelFormatter then
+        thresholdOptions:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
+            local px = math.floor(value + 0.5)
+            if px <= 0 then
+                return "0 px (Instant)"
+            end
+            return px .. " px"
+        end)
+    end
+    Settings.CreateSlider(
+        category,
+        thresholdSetting,
+        thresholdOptions,
+        "How far you must move the cursor (in UI pixels) while holding the steer modifier before mouselook engages. Keeps Shift+Right-Click corpse looting and Shift+keybinds working. Set to 0 for instant engagement."
     )
 
     addModifierDropdown(
@@ -935,6 +1000,12 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if type(TrackpadSteerDB.camSpeed) ~= "number" or TrackpadSteerDB.camSpeed <= 0 then
             TrackpadSteerDB.camSpeed = DEFAULTS.camSpeed
         end
+        if type(TrackpadSteerDB.steerDragThreshold) ~= "number"
+            or TrackpadSteerDB.steerDragThreshold < 0
+            or TrackpadSteerDB.steerDragThreshold > 20
+        then
+            TrackpadSteerDB.steerDragThreshold = DEFAULTS.steerDragThreshold
+        end
         db = TrackpadSteerDB
 
         UpdateMovementOverrides()
@@ -977,7 +1048,21 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         local holdCfg = MODIFIER_CONFIG[db.holdKey]
         if holdCfg and holdCfg.matches[key] then
             if not uiBlockedOnDown then
-                holdModifierActive = CheckModifierHeld(db.holdKey)
+                local wasHoldActive = holdModifierActive
+                local nowHoldActive = CheckModifierHeld(db.holdKey)
+                holdModifierActive = nowHoldActive
+                if nowHoldActive and not wasHoldActive then
+                    if (db.steerDragThreshold or 0) <= 0 then
+                        holdModifierEngaged = true
+                        holdStartX, holdStartY = nil, nil
+                    else
+                        holdModifierEngaged = false
+                        holdStartX, holdStartY = GetCursorPosition()
+                    end
+                elseif not nowHoldActive then
+                    holdModifierEngaged = false
+                    holdStartX, holdStartY = nil, nil
+                end
                 changed = true
             end
         end
@@ -1013,6 +1098,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
     if event == "PLAYER_LEAVING_WORLD" or event == "CINEMATIC_START" then
         wipe(heldModifiers)
         holdModifierActive = false
+        holdModifierEngaged = false
+        holdStartX, holdStartY = nil, nil
         holdBindingActive = false
         cameraModifierActive = false
         cameraBindingActive = false
@@ -1032,6 +1119,7 @@ local function PrintStatus()
     local flipCfg = MODIFIER_CONFIG[db.flipKey]
     Print("Status: " .. (db.enabled and "|cff4fd1c5Enabled|r" or "|cffff6b6bDisabled|r"))
     Print("  Steer hold modifier: |cffffff00" .. db.holdKey .. "|r (" .. holdCfg.label .. ")")
+    Print("  Steer drag threshold: |cffffff00" .. tostring(db.steerDragThreshold) .. " px|r" .. (db.steerDragThreshold == 0 and " (instant)" or ""))
     Print("  Camera hold modifier: |cffffff00" .. db.cameraKey .. "|r (" .. camCfg.label .. ")")
     Print("  Flip camera 180° modifier: |cffffff00" .. db.flipKey .. "|r (" .. flipCfg.label .. ")")
     Print(string.format(
@@ -1054,6 +1142,7 @@ local function PrintHelp()
     Print("  |cffffff00/ts options|r - Open the TrackpadSteer panel under Options -> AddOns")
     Print("  |cffffff00/ts toggle|r - Toggle steering on/off")
     Print("  |cffffff00/ts key <key>|r - Set steer hold modifier: shift, lshift, rshift, alt, lalt, ralt, ctrl, lctrl, rctrl, none")
+    Print("  |cffffff00/ts threshold <0-20>|r - Set steer drag threshold in px (0 = instant, default: 6; preserves Shift+Right-Click looting)")
     Print("  |cffffff00/ts camkey <key>|r - Set camera orbit hold modifier (same key options)")
     Print("  |cffffff00/ts flipkey <key>|r - Set 180° camera flip modifier (same key options)")
     Print("  |cffffff00/ts flip|r - Flip the camera 180° immediately")
@@ -1099,6 +1188,8 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         end
         wipe(heldModifiers)
         holdModifierActive = false
+        holdModifierEngaged = false
+        holdStartX, holdStartY = nil, nil
         db.holdKey = arg
         SyncSteering()
         UpdateMovementOverrides()
@@ -1107,6 +1198,15 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         if arg ~= "NONE" and arg == db.cameraKey then
             Print("|cffffc857Note:|r Camera modifier is also set to " .. arg .. ". Use |cffffff00/ts camkey|r to choose a different key.")
         end
+    elseif cmd == "threshold" then
+        local num = tonumber(arg)
+        if not num or num < 0 or num > 20 then
+            Print("Usage: |cffffff00/ts threshold <0 - 20>|r (current: " .. tostring(db.steerDragThreshold) .. " px)")
+            return
+        end
+        db.steerDragThreshold = math.floor(num + 0.5)
+        NotifySettingChanged("steerDragThreshold")
+        Print("Steer drag threshold set to |cffffff00" .. tostring(db.steerDragThreshold) .. " px|r" .. (db.steerDragThreshold == 0 and " (instant)." or "."))
     elseif cmd == "camkey" then
         if arg == "" or not MODIFIER_CONFIG[arg] then
             Print("Unknown key. Valid options: |cffffff00shift, lshift, rshift, alt, lalt, ralt, ctrl, lctrl, rctrl, none|r")

@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Steer Drag Threshold (default: `6 px`):** Modifier-hold steering now waits for slight trackpad movement (and ignores movement while a mouse button is held) before locking the cursor, so **`Shift+Right-Click` auto-looting corpses** and `Shift+keybinds` work naturally. Configurable via **Options → AddOns → TrackpadSteer → Steer Drag Threshold** or `/ts threshold <0-20>` (`0` for instant).
 - **Flip Camera 180° (default: `Option / Alt`):** Tap `Option`/`Alt` (configurable via `/ts flipkey`, Options dropdown, or the **Flip Camera 180°** keybind; also `/ts flip`) to instantly flip the camera 180° via `FlipCameraYaw(180)`. Respects chat input and UI hover while remaining usable during active steering.
 - Custom Warcraft-style addon icon (`Media/Icon.tga`, `## IconTexture:` in `TrackpadSteer.toc`) for the in-game AddOn List.
 - Native Blizzard Options panel under **Options → AddOns → TrackpadSteer** (and `/ts options` / `/ts config` shortcut) for configuring all settings with zero idle CPU overhead.

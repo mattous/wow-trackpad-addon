@@ -8,7 +8,7 @@ A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addo
 
 ## Features
 
-- **Hold-to-Steer (default: `Shift`)**: Hold `Shift` (configurable to Left/Right Shift, Option/Alt, Control, or any regular key via WoW's Keybindings menu) and glide your finger on the trackpad to turn your character and camera.
+- **Hold-to-Steer (default: `Shift`)**: Hold `Shift` (configurable to Left/Right Shift, Option/Alt, Control, or any regular key via WoW's Keybindings menu) and glide your finger on the trackpad to turn your character and camera. Uses a subtle 6 px drag threshold so **`Shift+Right-Click` corpse looting** and `Shift+keybinds` continue working without cursor hijacking.
 - **Hold-to-Move-Camera (default: `Control`)**: Hold `Control` (also configurable or bindable to any key) and glide on the trackpad to orbit the camera around your character without changing which way your character is facing.
 - **Flip Camera 180° (default: `Option / Alt`)**: Tap `Option` / `Alt` (configurable or bindable to any key) to instantly flip the camera 180° behind you—pair with holding `Shift` + a tiny trackpad nudge for a quick about-face.
 - **Toggle Steering**: Tap a bound key (or run `/ts toggle`) to stay in trackpad steering mode hands-free.
@@ -51,6 +51,7 @@ Open **Options → Keybindings → AddOns → TrackpadSteer** to bind:
 - `/ts options` — Open the **Options → AddOns → TrackpadSteer** settings panel (alias: `/ts config`)
 - `/ts toggle` — Toggle steering on/off
 - `/ts key <key>` — Change steer hold modifier (`shift`, `lshift`, `rshift`, `alt`, `lalt`, `ralt`, `ctrl`, `lctrl`, `rctrl`, `none`)
+- `/ts threshold <0-20>` — Set cursor movement (in px) before modifier steering engages (`0` = instant, default: `6`; preserves `Shift+Right-Click` looting)
 - `/ts camkey <key>` — Change camera orbit hold modifier (same options, default: `ctrl`)
 - `/ts flipkey <key>` — Change 180° camera flip modifier (same options, default: `alt`)
 - `/ts flip` — Flip the camera 180° immediately

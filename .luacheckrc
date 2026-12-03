@@ -42,6 +42,7 @@ read_globals = {
     "GetCurrentKeyBoardFocus",
     "GetMouseFoci",
     "GetMouseFocus",
+    "IsMouseButtonDown",
     "GetCVar",
     "GetCVarBool",
 
@@ -121,6 +122,7 @@ files["tests/*"] = {
         "GetCurrentKeyBoardFocus",
         "GetMouseFoci",
         "GetMouseFocus",
+        "IsMouseButtonDown",
         "GetCVar",
         "GetCVarBool",
         "IsShiftKeyDown",

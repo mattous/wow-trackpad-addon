@@ -101,6 +101,7 @@ function MockWoW.create(opts)
         cursorX = 500,
         cursorY = 500,
         cursorInfo = nil,
+        mouseButtonDown = false,
         keyboardFocus = nil,
         inCombat = false,
         modifiers = {
@@ -277,6 +278,10 @@ function MockWoW.create(opts)
     end
 
     GetMouseFocus = nil
+
+    function IsMouseButtonDown()
+        return env.mouseButtonDown
+    end
 
     function GetCVar(name)
         return env.cvars[name]
@@ -458,6 +463,12 @@ function MockWoW.create(opts)
     function env.releaseModifier(key)
         env.modifiers[key] = false
         env.fireEvent("MODIFIER_STATE_CHANGED", key, 0)
+    end
+
+    function env.dragCursor(dx, dy, elapsed)
+        env.cursorX = env.cursorX + (dx or 0)
+        env.cursorY = env.cursorY + (dy or 0)
+        env.tick(elapsed or 0.016)
     end
 
     function env.slash(cmd)

@@ -45,6 +45,7 @@ test("Initializes defaults and movement overrides on load", function()
     assertEq(TrackpadSteerDB.holdKey, "SHIFT")
     assertEq(TrackpadSteerDB.cameraKey, "CTRL")
     assertEq(TrackpadSteerDB.flipKey, "ALT")
+    assertEq(TrackpadSteerDB.steerDragThreshold, 6)
     assertEq(TrackpadSteerDB.camSpeed, 1.0)
     assertEq(TrackpadSteerDB.camInvertX, false)
     assertEq(TrackpadSteerDB.camInvertY, false)
@@ -65,16 +66,39 @@ test("Initializes defaults and movement overrides on load", function()
     assertEq(ov["ALT-Z"], nil, "ALT-Z should remain unblocked by default")
 end)
 
-test("Hold Shift starts and stops mouselook steering", function()
+test("Hold Shift waits for drag threshold to preserve Shift+Right-Click looting, then steers", function()
     local env = MockWoW.create()
     env.loadAddon()
 
     assertFalse(env.mouselooking)
     env.pressModifier("LSHIFT")
-    assertTrue(env.mouselooking, "Holding LSHIFT should start mouselook")
+    assertFalse(env.mouselooking, "Pressing LSHIFT alone should leave cursor free for Shift+Right-Click looting")
+
+    -- Small jitter below threshold (< 6 px) should not engage mouselook
+    env.dragCursor(4, 0)
+    assertFalse(env.mouselooking, "Movement under threshold should not engage mouselook")
+
+    -- Holding a mouse button while Shift-clicking a corpse prevents mouselook even with wobble
+    env.mouseButtonDown = true
+    env.dragCursor(12, 0)
+    assertFalse(env.mouselooking, "Wobble while mouse button is held should not hijack Shift-click")
+    env.mouseButtonDown = false
+
+    -- Deliberate trackpad slide past threshold (>= 6 px) engages mouselook smoothly
+    env.dragCursor(8, 0)
+    assertTrue(env.mouselooking, "Sliding past drag threshold should start mouselook")
 
     env.releaseModifier("LSHIFT")
     assertFalse(env.mouselooking, "Releasing LSHIFT should stop mouselook")
+
+    -- Setting threshold to 0 engages mouselook immediately on key-down
+    env.slash("threshold 0")
+    assertEq(TrackpadSteerDB.steerDragThreshold, 0)
+    assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_DRAG_THRESHOLD")
+    env.pressModifier("LSHIFT")
+    assertTrue(env.mouselooking, "With threshold 0, LSHIFT should start mouselook immediately")
+    env.releaseModifier("LSHIFT")
+    assertFalse(env.mouselooking)
 end)
 
 test("Holding both LSHIFT and RSHIFT keeps steering until both are released", function()
@@ -82,6 +106,7 @@ test("Holding both LSHIFT and RSHIFT keeps steering until both are released", fu
     env.loadAddon()
 
     env.pressModifier("LSHIFT")
+    env.dragCursor(10, 0)
     env.pressModifier("RSHIFT")
     assertTrue(env.mouselooking)
 
@@ -98,12 +123,14 @@ test("Ignores modifier steering while typing in chat or dragging an item", funct
 
     env.keyboardFocus = env.makeMockFrame("ChatFrame1EditBox", UIParent)
     env.pressModifier("LSHIFT")
+    env.dragCursor(20, 0)
     assertFalse(env.mouselooking, "Should not steer while typing in chat")
     env.releaseModifier("LSHIFT")
 
     env.keyboardFocus = nil
     env.cursorInfo = "item"
     env.pressModifier("LSHIFT")
+    env.dragCursor(20, 0)
     assertFalse(env.mouselooking, "Should not steer while dragging an item on cursor")
     env.releaseModifier("LSHIFT")
 end)
@@ -116,6 +143,7 @@ test("Preserves Shift-click and Ctrl-click when hovering over UI frames", functi
     env.mouseFoci = { chatFrame, WorldFrame }
 
     env.pressModifier("LSHIFT")
+    env.dragCursor(20, 0)
     assertFalse(env.mouselooking, "Should not hijack Shift while hovering ChatFrame1")
     env.releaseModifier("LSHIFT")
 
@@ -130,6 +158,7 @@ test("Preserves Shift-click and Ctrl-click when hovering over UI frames", functi
     env.slash("uicheck")
     assertEq(TrackpadSteerDB.ignoreOverUI, false)
     env.pressModifier("LSHIFT")
+    env.dragCursor(10, 0)
     assertTrue(env.mouselooking, "With uicheck off, Shift should steer over UI")
     env.releaseModifier("LSHIFT")
 end)
@@ -143,6 +172,7 @@ test("Still steers when cursor hovers over NamePlates or forbidden overlays", fu
     env.mouseFoci = { plateChild, WorldFrame }
 
     env.pressModifier("LSHIFT")
+    env.dragCursor(10, 0)
     assertTrue(env.mouselooking, "Hovering a NamePlate child should still steer")
     env.releaseModifier("LSHIFT")
 
@@ -150,6 +180,7 @@ test("Still steers when cursor hovers over NamePlates or forbidden overlays", fu
     env.mouseFoci = { forbidden, WorldFrame }
 
     env.pressModifier("LSHIFT")
+    env.dragCursor(10, 0)
     assertTrue(env.mouselooking, "Hovering a forbidden frame should not error and should steer")
     env.releaseModifier("LSHIFT")
 end)
@@ -159,6 +190,7 @@ test("Recovers cleanly if OS swallows key-up event (Cmd+Tab)", function()
     env.loadAddon()
 
     env.pressModifier("LSHIFT")
+    env.dragCursor(10, 0)
     assertTrue(env.mouselooking)
 
     -- Simulate OS releasing Shift without firing MODIFIER_STATE_CHANGED
@@ -344,7 +376,7 @@ test("Native Options panel registers all controls, applies changes, and syncs wi
 
     assertEq(#env.settings.registeredCategories, 1, "Should register TrackpadSteer settings category")
     assertEq(env.settings.registeredCategories[1].name, "TrackpadSteer")
-    assertEq(#env.settings.controls, 13, "Should register all 13 option controls")
+    assertEq(#env.settings.controls, 14, "Should register all 14 option controls")
 
     -- Dropdown options should list all 10 modifier keys
     local holdCtrl
@@ -432,9 +464,10 @@ test("Alt flips camera 180 degrees while respecting chat, UI hover, and active s
     env.releaseModifier("LALT")
     assertEq(#env.cameraFlips, 1, "Alt should not flip camera when hovering ChatFrame1")
 
-    -- While actively mouselooking (Shift held), Alt STILL flips even if hidden cursor was over UI
+    -- While actively mouselooking (Shift held + dragged), Alt STILL flips even if hidden cursor was over UI
     env.mouseFoci = { WorldFrame }
     env.pressModifier("LSHIFT")
+    env.dragCursor(10, 0)
     assertTrue(env.mouselooking)
     env.mouseFoci = { chatFrame, WorldFrame }
     env.pressModifier("LALT")
