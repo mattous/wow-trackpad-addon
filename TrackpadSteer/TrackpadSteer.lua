@@ -17,6 +17,7 @@ local DEFAULTS = {
     camInvertX = false,    -- Invert horizontal (left/right) camera orbit
     camInvertY = false,    -- Invert vertical (up/down) camera orbit
     allowJump = true,      -- Allow jumping while holding steer/camera modifiers
+    ignoreOverUI = true,   -- Don't start modifier steer/orbit when cursor is over UI (allows Shift/Ctrl-clicking chat, bags, etc.)
     autoPause = true,      -- Auto-pause toggle steering when menus, bags, map, or chat are open
     showIndicator = true,  -- Show subtle on-screen pill while Toggle Mode is active
 }
@@ -201,6 +202,52 @@ local function UpdateIndicator()
         indicatorText:SetText("|cff4fd1c5STEER: ON|r")
     end
     indicator:Show()
+end
+
+-- Skip forbidden/nameplate frames so hovering a mob nameplate in the 3D world still steers
+local function IsWorldOverlayFrame(f)
+    local cur = f
+    for _ = 1, 5 do
+        if not cur then
+            return false
+        end
+        if cur.IsForbidden and cur:IsForbidden() then
+            return true
+        end
+        local name = cur.GetName and cur:GetName()
+        if name and name:find("^NamePlate") then
+            return true
+        end
+        cur = cur.GetParent and cur:GetParent()
+    end
+    return false
+end
+
+-- Check if the cursor is currently over an interactive UI frame (chat, bags, quest log, vendor, etc.)
+local function IsCursorOverUI()
+    if GetMouseFoci then
+        local foci = GetMouseFoci()
+        if foci then
+            for i = 1, #foci do
+                local f = foci[i]
+                if f and f ~= WorldFrame and f ~= UIParent and f ~= indicator then
+                    if not IsWorldOverlayFrame(f) then
+                        return true
+                    end
+                end
+            end
+        end
+        return false
+    elseif GetMouseFocus then
+        local f = GetMouseFocus()
+        if f and f ~= WorldFrame and f ~= UIParent and f ~= indicator then
+            if not IsWorldOverlayFrame(f) then
+                return true
+            end
+        end
+        return false
+    end
+    return false
 end
 
 -- Mouselook control wrappers
@@ -640,9 +687,11 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
 
         local changed = false
+        local uiBlockedOnDown = (down == 1) and (IsInputBlocked() or (db.ignoreOverUI and IsCursorOverUI()))
+
         local holdCfg = MODIFIER_CONFIG[db.holdKey]
         if holdCfg and holdCfg.matches[key] then
-            if not (down == 1 and IsInputBlocked()) then
+            if not uiBlockedOnDown then
                 holdModifierActive = CheckModifierHeld(db.holdKey)
                 changed = true
             end
@@ -650,7 +699,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
 
         local camCfg = MODIFIER_CONFIG[db.cameraKey]
         if camCfg and camCfg.matches[key] then
-            if not (down == 1 and IsInputBlocked()) then
+            if not uiBlockedOnDown then
                 cameraModifierActive = CheckModifierHeld(db.cameraKey)
                 changed = true
             end
@@ -691,6 +740,7 @@ local function PrintStatus()
         db.camInvertY and "ON" or "OFF"
     ))
     Print("  Jump while holding: " .. (db.allowJump and "|cff4fd1c5ON|r" or "OFF"))
+    Print("  Preserve UI Shift/Ctrl-clicks: " .. (db.ignoreOverUI and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Toggle mode: " .. (toggleActive and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Auto-pause in menus/bags/chat: " .. (db.autoPause and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Toggle indicator: " .. (db.showIndicator and "|cff4fd1c5ON|r" or "OFF"))
@@ -704,6 +754,7 @@ local function PrintHelp()
     Print("  |cffffff00/ts camspeed <0.2-5.0>|r - Adjust camera orbit sensitivity (default: 1.0)")
     Print("  |cffffff00/ts caminvert [x|y]|r - Invert camera left/right (x) or up/down (y)")
     Print("  |cffffff00/ts jump|r - Toggle allowing Jump while holding modifiers")
+    Print("  |cffffff00/ts uicheck|r - Toggle preserving Shift/Ctrl-click when hovering UI (chat, bags, etc.)")
     Print("  |cffffff00/ts autopause|r - Toggle auto-pause when menus/bags/chat open")
     Print("  |cffffff00/ts indicator|r - Toggle the on-screen status pill for Toggle Mode")
     Print("  |cffffff00/ts enable|r / |cffffff00/ts disable|r - Enable or disable the addon")
@@ -781,6 +832,9 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         db.allowJump = not db.allowJump
         UpdateMovementOverrides()
         Print("Jump while holding modifiers: " .. (db.allowJump and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
+    elseif cmd == "uicheck" then
+        db.ignoreOverUI = not db.ignoreOverUI
+        Print("Preserve UI Shift/Ctrl-clicks when hovering UI: " .. (db.ignoreOverUI and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
     elseif cmd == "autopause" then
         db.autoPause = not db.autoPause
         SyncSteering()

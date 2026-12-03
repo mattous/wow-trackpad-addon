@@ -10,6 +10,7 @@ A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addo
 - **Hold-to-Move-Camera (default: `Control`)**: Hold `Control` (also configurable or bindable to any key) and glide on the trackpad to orbit the camera around your character without changing which way your character is facing.
 - **Toggle Steering**: Tap a bound key (or run `/ts toggle`) to stay in trackpad steering mode hands-free.
 - **Smart Auto-Pause (Toggle Mode)**: Automatically releases your cursor when you open menus, maps, bags, vendors, popups, or chat, and resumes steering as soon as you close them.
+- **UI Click Preservation**: Automatically skips activating modifier steering/orbit when your cursor is hovering over UI elements (chat, bags, quest log, vendors, etc.), so `Shift+Click` links/stack-splitting and `Ctrl+Click` previews keep working normally.
 - **Jump & Movement Passthrough**: Keeps `Jump` (e.g. `Shift+Space`) and `Move Backward` (`Ctrl+S`) working while holding steering/camera modifiers without permanently changing your WoW keybindings.
 - **Safety Recovery**: Automatically recovers if the OS swallows a key-up event (for example, `Cmd+Tab` while holding a modifier).
 
@@ -44,6 +45,7 @@ Open **Options → Keybindings → AddOns → TrackpadSteer** to bind:
 - `/ts camspeed <0.2-5.0>` — Adjust camera orbit sensitivity (default: `1.0`)
 - `/ts caminvert [x|y]` — Invert camera orbit left/right (`x`) or up/down (`y`)
 - `/ts jump` — Toggle allowing Jump while holding modifiers (default: on)
+- `/ts uicheck` — Toggle preserving Shift/Ctrl-clicks when hovering UI elements (default: on)
 - `/ts autopause` — Toggle auto-pausing Toggle Mode when menus/bags/chat open
 - `/ts indicator` — Toggle the on-screen `STEER: ON` / `STEER: PAUSED` badge
 - `/ts enable` / `/ts disable` — Enable or disable the addon
