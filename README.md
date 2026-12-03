@@ -63,7 +63,9 @@ Open **Options → Keybindings → AddOns → TrackpadSteer** to bind:
 - `/ts uicheck` — Toggle preserving Shift/Ctrl-clicks when hovering UI elements (default: on)
 - `/ts autopause` — Toggle auto-pausing Toggle Mode when menus/bags/chat open
 - `/ts indicator` — Toggle the on-screen `STEER: ON` / `STEER: PAUSED` badge
+- `/ts dot` — Toggle the subtle center dot while steering (default: off)
 - `/ts startup` — Toggle the startup chat message on login/reload (default: on)
+- `/ts reset` — Reset all settings back to defaults (also available as a button in **Options → AddOns → TrackpadSteer**)
 - `/ts enable` / `/ts disable` — Enable or disable the addon
 
 ## Development & CI

@@ -54,6 +54,7 @@ test("Initializes defaults and movement overrides on load", function()
     assertEq(TrackpadSteerDB.guardModifierTraps, false)
     assertEq(TrackpadSteerDB.ignoreOverUI, true)
     assertEq(TrackpadSteerDB.autoPause, true)
+    assertEq(TrackpadSteerDB.showReticle, false)
     assertEq(TrackpadSteerDB.showStartupMessage, true)
     assertEq(#env.chatMessages, 1, "Should print startup message by default")
 
@@ -388,7 +389,9 @@ test("Native Options panel registers all controls, applies changes, and syncs wi
 
     assertEq(#env.settings.registeredCategories, 1, "Should register TrackpadSteer settings category")
     assertEq(env.settings.registeredCategories[1].name, "TrackpadSteer")
-    assertEq(#env.settings.controls, 15, "Should register all 15 option controls")
+    assertEq(#env.settings.controls, 16, "Should register all 16 option controls")
+    assertEq(#env.settings.buttons, 1, "Should register Reset to Defaults button in Options panel")
+    assertEq(env.settings.buttons[1].buttonText, "Reset to Defaults")
 
     -- Dropdown options should list all 10 modifier keys
     local holdCtrl
@@ -568,6 +571,98 @@ test("Flip camera HOLD mode looks behind while held, flips back on release, and 
     TrackpadSteer_OnFlipBinding("down")
     TrackpadSteer_OnFlipBinding("up")
     assertEq(#env.cameraFlips, 7, "TAP mode keybind should flip only once on down")
+end)
+
+test("Ground-targeted spells (SpellIsTargeting) pause toggle steering and block modifier hijacking", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    -- Aiming a ground-targeted spell blocks hold steering, camera orbit, and flip
+    env.spellTargeting = true
+    env.pressModifier("LSHIFT")
+    env.dragCursor(20, 0)
+    assertFalse(env.mouselooking, "Should not steer while aiming a ground-targeted spell")
+    env.releaseModifier("LSHIFT")
+
+    env.pressModifier("LCTRL")
+    env.dragCursor(20, 0)
+    assertEq(env.viewState.left, nil, "Should not orbit camera while aiming a ground-targeted spell")
+    env.releaseModifier("LCTRL")
+
+    env.pressModifier("LALT")
+    env.tick(0.05)
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 0, "Should not flip camera while aiming a ground-targeted spell")
+
+    -- Toggle Mode pauses when SpellIsTargeting() becomes true and resumes once placed
+    env.spellTargeting = false
+    TrackpadSteer_Toggle()
+    assertTrue(env.mouselooking)
+    env.spellTargeting = true
+    env.tick(0.06)
+    assertFalse(env.mouselooking, "Toggle mode should pause while aiming a ground-targeted spell")
+    env.spellTargeting = false
+    env.tick(0.06)
+    assertTrue(env.mouselooking, "Toggle mode should resume after ground-targeted spell finishes")
+end)
+
+test("Optional center dot shows only while steering is active and hides on release", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    local reticle = env.frames["TrackpadSteerReticle"]
+    assertFalse(reticle:IsShown(), "Center dot should be hidden by default")
+
+    -- Enable via /ts dot
+    env.slash("dot")
+    assertEq(TrackpadSteerDB.showReticle, true)
+    assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_SHOW_RETICLE")
+    assertFalse(reticle:IsShown(), "Center dot should stay hidden when not steering")
+
+    -- Holding Shift + dragging past threshold shows center dot; releasing hides it
+    env.pressModifier("LSHIFT")
+    assertFalse(reticle:IsShown(), "Center dot should stay hidden while waiting for drag threshold")
+    env.dragCursor(10, 0)
+    assertTrue(reticle:IsShown(), "Center dot should show while steering is active")
+    env.releaseModifier("LSHIFT")
+    assertFalse(reticle:IsShown(), "Center dot should hide once steering stops")
+end)
+
+test("Reset to defaults works via /ts reset and Options panel Reset button", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    env.slash("key alt")
+    env.slash("camkey shift")
+    env.slash("flipmode hold")
+    env.slash("camspeed 3.5")
+    env.slash("threshold 12")
+    env.slash("traps")
+    env.slash("dot")
+    env.slash("startup")
+    assertEq(TrackpadSteerDB.holdKey, "ALT")
+    assertEq(TrackpadSteerDB.camSpeed, 3.5)
+    assertEq(TrackpadSteerDB.showReticle, true)
+
+    -- Reset via /ts reset
+    env.slash("reset")
+    assertEq(TrackpadSteerDB.holdKey, "SHIFT")
+    assertEq(TrackpadSteerDB.cameraKey, "CTRL")
+    assertEq(TrackpadSteerDB.flipKey, "ALT")
+    assertEq(TrackpadSteerDB.flipMode, "TAP")
+    assertEq(TrackpadSteerDB.camSpeed, 1.0)
+    assertEq(TrackpadSteerDB.steerDragThreshold, 6)
+    assertEq(TrackpadSteerDB.guardModifierTraps, false)
+    assertEq(TrackpadSteerDB.showReticle, false)
+    assertEq(TrackpadSteerDB.showStartupMessage, true)
+    assertEq(env.getOverrides()["SHIFT-SPACE"], "JUMP")
+
+    -- Modify again and reset via Options panel button click handler
+    env.slash("camspeed 2.5")
+    env.slash("dot")
+    env.settings.buttons[1].onClick()
+    assertEq(TrackpadSteerDB.camSpeed, 1.0)
+    assertEq(TrackpadSteerDB.showReticle, false)
 end)
 
 io.write(string.format("\nResults: %d passed, %d failed\n", passed, failed))

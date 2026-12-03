@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Tap to Flip (default):** Quick-tap and release `Option`/`Alt` to toggle 180° (cancels on clicks or long holds `> 0.35s` so `Alt+Right-Click` looting works).
   - **Hold to Look Behind:** Hold `Option`/`Alt` (or the **Flip Camera 180°** keybind) to look behind your character and automatically snap back forward on release (with `Cmd+Tab` stuck-key recovery).
 - **Click-Steady Camera Orbit:** Holding a mouse button while using `Control` camera orbit pauses orbit rotation so `Ctrl+Right-Click` corpse looting never wobbles the camera.
+- **Ground-Targeted Spell Protection:** Checks `SpellIsTargeting()` so aiming AoE/ground-targeted abilities (e.g., Blizzard, Volley, grenades) pauses Toggle Mode and is never interrupted by modifier steering or camera actions.
+- **Optional Center Dot (`/ts dot`):** Subtle center-screen dot shown only while steering is active (0% idle CPU; configurable in Options or via `/ts dot`, off by default).
+- **Reset to Defaults (`/ts reset`):** One-command slash reset and a **Reset to Defaults** button directly inside **Options → AddOns → TrackpadSteer**.
 - Custom Warcraft-style addon icon (`Media/Icon.tga`, `## IconTexture:` in `TrackpadSteer.toc`) for the in-game AddOn List.
 - Native Blizzard Options panel under **Options → AddOns → TrackpadSteer** (and `/ts options` / `/ts config` shortcut) for configuring all settings with zero idle CPU overhead.
 - Optional **Block Default Modifier Shortcuts** setting (`/ts traps` and Options checkbox, off by default) that redirects default WoW shortcuts (`Ctrl+S` mute sound, `Ctrl+M` toggle music, `Ctrl+R` FPS toggle, `Shift+M` zone minimap, and `Alt+Z` hide UI) to their base key action while holding active steer/camera modifiers, without overwriting custom keybinds.

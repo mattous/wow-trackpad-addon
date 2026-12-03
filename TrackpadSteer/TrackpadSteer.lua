@@ -25,6 +25,7 @@ local DEFAULTS = {
     ignoreOverUI = true,   -- Don't start modifier steer/orbit when cursor is over UI (allows Shift/Ctrl-clicking chat, bags, etc.)
     autoPause = true,      -- Auto-pause toggle steering when menus, bags, map, or chat are open
     showIndicator = true,  -- Show subtle on-screen pill while Toggle Mode is active
+    showReticle = false,   -- Show subtle center dot while steering is active
     showStartupMessage = true, -- Print a chat status line when the addon loads
 }
 
@@ -114,6 +115,7 @@ local SETTING_VARS = {
     ignoreOverUI = "TRACKPADSTEER_IGNORE_OVER_UI",
     autoPause = "TRACKPADSTEER_AUTO_PAUSE",
     showIndicator = "TRACKPADSTEER_SHOW_INDICATOR",
+    showReticle = "TRACKPADSTEER_SHOW_RETICLE",
     showStartupMessage = "TRACKPADSTEER_STARTUP_MSG",
 }
 
@@ -166,12 +168,15 @@ local function Print(msg)
     end
 end
 
--- Check if any blocking input is active (typing in chat/edit box or dragging an item/spell)
+-- Check if any blocking input is active (typing in chat/edit box, dragging an item/spell, or aiming a ground-targeted spell)
 local function IsInputBlocked()
     if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil then
         return true
     end
     if GetCursorInfo and GetCursorInfo() ~= nil then
+        return true
+    end
+    if SpellIsTargeting and SpellIsTargeting() then
         return true
     end
     return false
@@ -254,6 +259,30 @@ local function UpdateIndicator()
     indicator:Show()
 end
 
+-- Optional subtle center dot shown while steering is active (0% idle CPU)
+local reticle = CreateFrame("Frame", "TrackpadSteerReticle", UIParent)
+reticle:SetSize(6, 6)
+reticle:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+reticle:SetFrameStrata("HIGH")
+reticle:Hide()
+
+local reticleBorder = reticle:CreateTexture(nil, "BACKGROUND")
+reticleBorder:SetAllPoints(true)
+reticleBorder:SetColorTexture(0.0, 0.0, 0.0, 0.78)
+
+local reticleCore = reticle:CreateTexture(nil, "ARTWORK")
+reticleCore:SetSize(4, 4)
+reticleCore:SetPoint("CENTER", reticle, "CENTER", 0, 0)
+reticleCore:SetColorTexture(0.31, 0.82, 0.77, 0.92)
+
+local function UpdateReticle()
+    if db and db.showReticle and addonStartedMouselook and IsMouselooking() then
+        reticle:Show()
+    else
+        reticle:Hide()
+    end
+end
+
 -- Skip forbidden/nameplate frames so hovering a mob nameplate in the 3D world still steers
 local function IsWorldOverlayFrame(f)
     local cur = f
@@ -280,7 +309,7 @@ local function IsCursorOverUI()
         if foci then
             for i = 1, #foci do
                 local f = foci[i]
-                if f and f ~= WorldFrame and f ~= UIParent and f ~= indicator then
+                if f and f ~= WorldFrame and f ~= UIParent and f ~= indicator and f ~= reticle then
                     if not IsWorldOverlayFrame(f) then
                         return true
                     end
@@ -290,7 +319,7 @@ local function IsCursorOverUI()
         return false
     elseif GetMouseFocus then
         local f = GetMouseFocus()
-        if f and f ~= WorldFrame and f ~= UIParent and f ~= indicator then
+        if f and f ~= WorldFrame and f ~= UIParent and f ~= indicator and f ~= reticle then
             if not IsWorldOverlayFrame(f) then
                 return true
             end
@@ -306,6 +335,7 @@ local function StartSteer()
         MouselookStart()
         addonStartedMouselook = true
     end
+    UpdateReticle()
 end
 
 local function StopSteer()
@@ -315,6 +345,7 @@ local function StopSteer()
         end
         addonStartedMouselook = false
     end
+    UpdateReticle()
 end
 
 -- Camera orbit wrappers (orbits camera around character without changing facing)
@@ -452,6 +483,7 @@ local function SyncSteering()
         StopSteer()
         StopCameraOrbit()
         UpdateIndicator()
+        UpdateReticle()
         RefreshUpdateScript()
         return
     end
@@ -491,6 +523,7 @@ local function SyncSteering()
     end
 
     UpdateIndicator()
+    UpdateReticle()
     RefreshUpdateScript()
 end
 
@@ -769,6 +802,45 @@ local function NotifySettingChanged(dbKey)
     end
 end
 
+local function ResetDefaults()
+    if not db then
+        return
+    end
+    wipe(heldModifiers)
+    holdModifierActive = false
+    holdModifierEngaged = false
+    holdStartX, holdStartY = nil, nil
+    holdBindingActive = false
+    cameraModifierActive = false
+    cameraBindingActive = false
+    flipTapPending = false
+    flipTapCancelled = false
+    if flipHoldFlipped or flipBindingFlipped then
+        flipHoldFlipped = false
+        flipBindingFlipped = false
+        if FlipCameraYaw then
+            FlipCameraYaw(180)
+        end
+    end
+    toggleActive = false
+    togglePaused = false
+
+    for k, v in pairs(DEFAULTS) do
+        db[k] = v
+    end
+
+    SyncSteering()
+    UpdateMovementOverrides()
+    UpdateIndicator()
+    UpdateReticle()
+
+    for dbKey in pairs(SETTING_VARS) do
+        NotifySettingChanged(dbKey)
+    end
+
+    Print("All settings reset to defaults.")
+end
+
 local function InitSettingsPanel()
     if settingsCategory or not Settings or not Settings.RegisterVerticalLayoutCategory then
         return
@@ -785,7 +857,7 @@ local function InitSettingsPanel()
     local varTypeString = (Settings.VarType and Settings.VarType.String) or "string"
     local varTypeNumber = (Settings.VarType and Settings.VarType.Number) or "number"
 
-    local category = Settings.RegisterVerticalLayoutCategory("TrackpadSteer")
+    local category, layout = Settings.RegisterVerticalLayoutCategory("TrackpadSteer")
     settingsCategory = category
 
     local function addCheckbox(dbKey, label, tooltip, onChange)
@@ -1054,10 +1126,30 @@ local function InitSettingsPanel()
     )
 
     addCheckbox(
+        "showReticle",
+        "Show Center Dot While Steering",
+        "Displays a small subtle dot at the center of the screen whenever your cursor is hidden during steering.",
+        function()
+            UpdateReticle()
+        end
+    )
+
+    addCheckbox(
         "showStartupMessage",
         "Show Startup Chat Message",
         "Prints a brief TrackpadSteer status message in chat when logging in or reloading."
     )
+
+    if CreateSettingsButtonInitializer and layout and layout.AddInitializer then
+        local resetInitializer = CreateSettingsButtonInitializer(
+            "Reset TrackpadSteer",
+            "Reset to Defaults",
+            ResetDefaults,
+            "Restores all TrackpadSteer settings back to their default values.",
+            true
+        )
+        layout:AddInitializer(resetInitializer)
+    end
 
     Settings.RegisterAddOnCategory(category)
 end
@@ -1300,6 +1392,7 @@ local function PrintStatus()
     Print("  Toggle mode: " .. (toggleActive and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Auto-pause in menus/bags/chat: " .. (db.autoPause and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Toggle indicator: " .. (db.showIndicator and "|cff4fd1c5ON|r" or "OFF"))
+    Print("  Center dot while steering: " .. (db.showReticle and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Startup chat message: " .. (db.showStartupMessage and "|cff4fd1c5ON|r" or "OFF"))
 end
 
@@ -1320,7 +1413,9 @@ local function PrintHelp()
     Print("  |cffffff00/ts uicheck|r - Toggle preserving Shift/Ctrl-click when hovering UI (chat, bags, etc.)")
     Print("  |cffffff00/ts autopause|r - Toggle auto-pause when menus/bags/chat open")
     Print("  |cffffff00/ts indicator|r - Toggle the on-screen status pill for Toggle Mode")
+    Print("  |cffffff00/ts dot|r - Toggle the subtle center dot while steering")
     Print("  |cffffff00/ts startup|r - Toggle the startup chat message on login/reload")
+    Print("  |cffffff00/ts reset|r - Reset all settings back to defaults")
     Print("  |cffffff00/ts enable|r / |cffffff00/ts disable|r - Enable or disable the addon")
     Print("  |cffffff00/ts status|r - Show current settings")
     Print("  Tip: You can also bind any regular key under |cffffff00Options -> Keybindings -> AddOns -> TrackpadSteer|r.")
@@ -1481,10 +1576,17 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         UpdateIndicator()
         NotifySettingChanged("showIndicator")
         Print("Toggle indicator: " .. (db.showIndicator and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
+    elseif cmd == "dot" or cmd == "reticle" then
+        db.showReticle = not db.showReticle
+        UpdateReticle()
+        NotifySettingChanged("showReticle")
+        Print("Center dot while steering: " .. (db.showReticle and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
     elseif cmd == "startup" then
         db.showStartupMessage = not db.showStartupMessage
         NotifySettingChanged("showStartupMessage")
         Print("Startup chat message: " .. (db.showStartupMessage and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
+    elseif cmd == "reset" then
+        ResetDefaults()
     elseif cmd == "enable" then
         db.enabled = true
         SyncSteering()

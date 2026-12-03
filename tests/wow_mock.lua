@@ -69,6 +69,8 @@ local function makeFrame(name, parent, opts)
         return {
             SetAllPoints = function() end,
             SetColorTexture = function() end,
+            SetSize = function() end,
+            SetPoint = function() end,
         }
     end
 
@@ -102,6 +104,7 @@ function MockWoW.create(opts)
         cursorX = 500,
         cursorY = 500,
         cursorInfo = nil,
+        spellTargeting = false,
         mouseButtonDown = false,
         keyboardFocus = nil,
         inCombat = false,
@@ -148,6 +151,7 @@ function MockWoW.create(opts)
             categories = {},
             registeredCategories = {},
             controls = {},
+            buttons = {},
             byVar = {},
             notified = {},
             openedCategoryID = nil,
@@ -274,6 +278,10 @@ function MockWoW.create(opts)
         return env.cursorInfo
     end
 
+    function SpellIsTargeting()
+        return env.spellTargeting
+    end
+
     function GetCurrentKeyBoardFocus()
         return env.keyboardFocus
     end
@@ -366,8 +374,12 @@ function MockWoW.create(opts)
             function cat:GetID()
                 return self.ID
             end
+            local layout = {}
+            layout.AddInitializer = function(_, initializer)
+                env.settings.buttons[#env.settings.buttons + 1] = initializer
+            end
             env.settings.categories[id] = cat
-            return cat, {}
+            return cat, layout
         end,
         RegisterAddOnCategory = function(category)
             env.settings.registeredCategories[#env.settings.registeredCategories + 1] = category
@@ -436,6 +448,16 @@ function MockWoW.create(opts)
             env.settings.notified[#env.settings.notified + 1] = variable
         end,
     }
+
+    function CreateSettingsButtonInitializer(label, buttonText, onClick, tooltip, addSearchTags)
+        return {
+            label = label,
+            buttonText = buttonText,
+            onClick = onClick,
+            tooltip = tooltip,
+            addSearchTags = addSearchTags,
+        }
+    end
 
     -- Helper methods for tests
     function env.makeMockFrame(name, parent, frameOpts)
