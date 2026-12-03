@@ -1,0 +1,312 @@
+-- Unit test suite for TrackpadSteer (runs with lua5.1)
+
+package.path = "tests/?.lua;" .. package.path
+local MockWoW = require("wow_mock")
+
+local passed = 0
+local failed = 0
+
+local function test(name, fn)
+    local ok, err = pcall(fn)
+    if ok then
+        passed = passed + 1
+        io.write("  PASS  " .. name .. "\n")
+    else
+        failed = failed + 1
+        io.write("  FAIL  " .. name .. "\n")
+        io.write("        " .. tostring(err) .. "\n")
+    end
+end
+
+local function assertEq(actual, expected, msg)
+    if actual ~= expected then
+        error(string.format("%s (expected %s, got %s)", msg or "Assertion failed", tostring(expected), tostring(actual)), 2)
+    end
+end
+
+local function assertTrue(val, msg)
+    if not val then
+        error(msg or "Expected truthy value", 2)
+    end
+end
+
+local function assertFalse(val, msg)
+    if val then
+        error(msg or "Expected falsy value", 2)
+    end
+end
+
+io.write("Running TrackpadSteer unit tests...\n")
+
+test("Initializes defaults and movement overrides on load", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    assertEq(TrackpadSteerDB.holdKey, "SHIFT")
+    assertEq(TrackpadSteerDB.cameraKey, "CTRL")
+    assertEq(TrackpadSteerDB.camSpeed, 1.0)
+    assertEq(TrackpadSteerDB.camInvertX, false)
+    assertEq(TrackpadSteerDB.camInvertY, false)
+    assertEq(TrackpadSteerDB.allowJump, true)
+    assertEq(TrackpadSteerDB.ignoreOverUI, true)
+    assertEq(TrackpadSteerDB.autoPause, true)
+
+    local ov = env.getOverrides()
+    assertEq(ov["SHIFT-SPACE"], "JUMP", "SHIFT-SPACE should override to JUMP")
+    assertEq(ov["CTRL-SPACE"], "JUMP", "CTRL-SPACE should override to JUMP")
+    assertEq(ov["CTRL-S"], "MOVEBACKWARD", "CTRL-S default TOGGLESOUND should override to MOVEBACKWARD")
+end)
+
+test("Hold Shift starts and stops mouselook steering", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    assertFalse(env.mouselooking)
+    env.pressModifier("LSHIFT")
+    assertTrue(env.mouselooking, "Holding LSHIFT should start mouselook")
+
+    env.releaseModifier("LSHIFT")
+    assertFalse(env.mouselooking, "Releasing LSHIFT should stop mouselook")
+end)
+
+test("Holding both LSHIFT and RSHIFT keeps steering until both are released", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    env.pressModifier("LSHIFT")
+    env.pressModifier("RSHIFT")
+    assertTrue(env.mouselooking)
+
+    env.releaseModifier("LSHIFT")
+    assertTrue(env.mouselooking, "Should stay steering while RSHIFT is still held")
+
+    env.releaseModifier("RSHIFT")
+    assertFalse(env.mouselooking, "Should stop once both shifts are released")
+end)
+
+test("Ignores modifier steering while typing in chat or dragging an item", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    env.keyboardFocus = env.makeMockFrame("ChatFrame1EditBox", UIParent)
+    env.pressModifier("LSHIFT")
+    assertFalse(env.mouselooking, "Should not steer while typing in chat")
+    env.releaseModifier("LSHIFT")
+
+    env.keyboardFocus = nil
+    env.cursorInfo = "item"
+    env.pressModifier("LSHIFT")
+    assertFalse(env.mouselooking, "Should not steer while dragging an item on cursor")
+    env.releaseModifier("LSHIFT")
+end)
+
+test("Preserves Shift-click and Ctrl-click when hovering over UI frames", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    local chatFrame = env.makeMockFrame("ChatFrame1", UIParent)
+    env.mouseFoci = { chatFrame, WorldFrame }
+
+    env.pressModifier("LSHIFT")
+    assertFalse(env.mouselooking, "Should not hijack Shift while hovering ChatFrame1")
+    env.releaseModifier("LSHIFT")
+
+    env.pressModifier("LCTRL")
+    env.cursorX = 600
+    env.tick(0.016)
+    assertEq(env.viewState.left, nil, "Should not orbit camera when Ctrl pressed over ChatFrame1")
+    assertEq(env.viewState.right, nil)
+    env.releaseModifier("LCTRL")
+
+    -- Toggle uicheck off -> steering should now activate even over UI
+    env.slash("uicheck")
+    assertEq(TrackpadSteerDB.ignoreOverUI, false)
+    env.pressModifier("LSHIFT")
+    assertTrue(env.mouselooking, "With uicheck off, Shift should steer over UI")
+    env.releaseModifier("LSHIFT")
+end)
+
+test("Still steers when cursor hovers over NamePlates or forbidden overlays", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    local plateParent = env.makeMockFrame("NamePlate1", UIParent)
+    local plateChild = env.makeMockFrame(nil, plateParent)
+    env.mouseFoci = { plateChild, WorldFrame }
+
+    env.pressModifier("LSHIFT")
+    assertTrue(env.mouselooking, "Hovering a NamePlate child should still steer")
+    env.releaseModifier("LSHIFT")
+
+    local forbidden = env.makeMockFrame("ForbiddenPlate", UIParent, { forbidden = true })
+    env.mouseFoci = { forbidden, WorldFrame }
+
+    env.pressModifier("LSHIFT")
+    assertTrue(env.mouselooking, "Hovering a forbidden frame should not error and should steer")
+    env.releaseModifier("LSHIFT")
+end)
+
+test("Recovers cleanly if OS swallows key-up event (Cmd+Tab)", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    env.pressModifier("LSHIFT")
+    assertTrue(env.mouselooking)
+
+    -- Simulate OS releasing Shift without firing MODIFIER_STATE_CHANGED
+    env.modifiers.LSHIFT = false
+    env.tick(0.06)
+    assertFalse(env.mouselooking, "OnUpdate safety check should stop mouselook")
+end)
+
+test("Defers override binding changes during combat lockdown", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    env.inCombat = true
+    env.slash("key alt")
+    assertEq(TrackpadSteerDB.holdKey, "ALT")
+    -- Still has old overrides until combat ends
+    assertEq(env.getOverrides()["ALT-SPACE"], nil)
+
+    env.inCombat = false
+    env.fireEvent("PLAYER_REGEN_ENABLED")
+    assertEq(env.getOverrides()["ALT-SPACE"], "JUMP", "ALT-SPACE override should apply after leaving combat")
+    assertEq(env.getOverrides()["SHIFT-SPACE"], nil, "Old SHIFT-SPACE override should be cleared")
+end)
+
+test("Does not overwrite custom CTRL-S bindings", function()
+    local env = MockWoW.create()
+    env.bindingActions["CTRL-S"] = "ACTIONBUTTON5"
+    env.loadAddon()
+
+    assertEq(env.getOverrides()["CTRL-S"], nil, "Custom CTRL-S keybind should not be overridden")
+    assertEq(env.getOverrides()["CTRL-SPACE"], "JUMP", "CTRL-SPACE jump override should still apply")
+end)
+
+test("Toggle mode auto-pauses for menus/bags/chat and resumes on close", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    local indicator = env.frames["TrackpadSteerIndicator"]
+
+    TrackpadSteer_Toggle()
+    assertTrue(env.mouselooking, "Toggle ON should start mouselook")
+    assertTrue(indicator:IsShown(), "Indicator should show while toggle is ON")
+
+    -- Pressing and releasing Shift while toggled ON should not stop toggle mode
+    env.pressModifier("LSHIFT")
+    env.releaseModifier("LSHIFT")
+    assertTrue(env.mouselooking, "Releasing Shift should not break Toggle Mode")
+
+    -- Opening WorldMapFrame pauses steering
+    WorldMapFrame:Show()
+    env.tick(0.06)
+    assertFalse(env.mouselooking, "WorldMapFrame should pause toggle steering")
+    assertTrue(indicator._text:find("PAUSED") ~= nil, "Indicator should display PAUSED")
+
+    -- Closing WorldMapFrame resumes steering
+    WorldMapFrame:Hide()
+    env.tick(0.06)
+    assertTrue(env.mouselooking, "Closing WorldMapFrame should resume toggle steering")
+
+    TrackpadSteer_Toggle()
+    assertFalse(env.mouselooking, "Toggle OFF should stop mouselook")
+    assertFalse(indicator:IsShown(), "Indicator should hide when toggle is OFF")
+end)
+
+test("Control camera orbit tracks cursor direction, invert X/Y, and stops cleanly", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    env.cursorX, env.cursorY = 500, 500
+    env.pressModifier("LCTRL")
+
+    -- Slide right (+dx) -> MoveViewLeftStart so view pans right (matching mouse drag)
+    env.cursorX = 520
+    env.tick(0.016)
+    assertTrue(env.viewState.left ~= nil and env.viewState.left > 0, "Dragging right should call MoveViewLeftStart")
+    assertEq(env.viewState.right, nil)
+
+    -- Slide left (-dx) -> stops Left and starts Right
+    env.cursorX = 500
+    env.tick(0.016)
+    assertEq(env.viewState.left, nil)
+    assertTrue(env.viewState.right ~= nil and env.viewState.right > 0, "Dragging left should call MoveViewRightStart")
+
+    -- Stop moving finger -> stops all camera movement
+    env.tick(0.016)
+    assertEq(env.viewState.left, nil)
+    assertEq(env.viewState.right, nil)
+
+    -- Slide up (+dy) -> MoveViewUpStart
+    env.cursorY = 520
+    env.tick(0.016)
+    assertTrue(env.viewState.up ~= nil and env.viewState.up > 0, "Dragging up should call MoveViewUpStart")
+    assertEq(env.viewState.down, nil)
+
+    -- Invert X and Y
+    env.slash("caminvert x")
+    env.slash("caminvert y")
+    assertEq(TrackpadSteerDB.camInvertX, true)
+    assertEq(TrackpadSteerDB.camInvertY, true)
+
+    env.cursorX = 540
+    env.cursorY = 540
+    env.tick(0.016)
+    assertTrue(env.viewState.right ~= nil and env.viewState.right > 0, "Inverted X: dragging right should call MoveViewRightStart")
+    assertTrue(env.viewState.down ~= nil and env.viewState.down > 0, "Inverted Y: dragging up should call MoveViewDownStart")
+
+    -- Releasing Ctrl stops camera orbit immediately
+    env.releaseModifier("LCTRL")
+    assertEq(env.viewState.left, nil)
+    assertEq(env.viewState.right, nil)
+    assertEq(env.viewState.up, nil)
+    assertEq(env.viewState.down, nil)
+end)
+
+test("Hold bindings and slash commands work and migrate legacy camInvert", function()
+    local env = MockWoW.create({
+        savedDB = { camInvert = true },
+    })
+    env.loadAddon()
+
+    assertEq(TrackpadSteerDB.camInvertY, true, "Legacy camInvert should migrate to camInvertY")
+    assertEq(TrackpadSteerDB.camInvert, nil, "Legacy camInvert key should be cleaned up")
+
+    TrackpadSteer_OnHoldBinding("down")
+    assertTrue(env.mouselooking)
+    TrackpadSteer_OnHoldBinding("up")
+    assertFalse(env.mouselooking)
+
+    env.slash("camspeed 2.5")
+    assertEq(TrackpadSteerDB.camSpeed, 2.5)
+    env.slash("camspeed 99")
+    assertEq(TrackpadSteerDB.camSpeed, 2.5, "Out-of-range camspeed should be rejected")
+
+    env.slash("disable")
+    assertEq(TrackpadSteerDB.enabled, false)
+    env.pressModifier("LSHIFT")
+    assertFalse(env.mouselooking, "Disabled addon should not steer")
+    env.releaseModifier("LSHIFT")
+
+    env.slash("enable")
+    assertEq(TrackpadSteerDB.enabled, true)
+end)
+
+test("PLAYER_LEAVING_WORLD resets steering, toggle, and camera orbit", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    TrackpadSteer_Toggle()
+    assertTrue(env.mouselooking)
+
+    env.fireEvent("PLAYER_LEAVING_WORLD")
+    assertFalse(env.mouselooking)
+    assertFalse(env.frames["TrackpadSteerIndicator"]:IsShown())
+end)
+
+io.write(string.format("\nResults: %d passed, %d failed\n", passed, failed))
+if failed > 0 then
+    os.exit(1)
+end

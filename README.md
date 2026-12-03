@@ -1,5 +1,7 @@
 # TrackpadSteer
 
+[![CI](https://github.com/mattous/wow-trackpad-addon/actions/workflows/ci.yml/badge.svg)](https://github.com/mattous/wow-trackpad-addon/actions/workflows/ci.yml)
+
 A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addon that makes steering your character and orbiting the camera with a laptop trackpad comfortable—without holding down a trackpad click.
 
 > **Platform note:** This addon has only been tested on **macOS**. It uses standard WoW Lua APIs so it may also work on Windows, but it has not been verified there.
@@ -49,3 +51,12 @@ Open **Options → Keybindings → AddOns → TrackpadSteer** to bind:
 - `/ts autopause` — Toggle auto-pausing Toggle Mode when menus/bags/chat open
 - `/ts indicator` — Toggle the on-screen `STEER: ON` / `STEER: PAUSED` badge
 - `/ts enable` / `/ts disable` — Enable or disable the addon
+
+## Development & CI
+
+GitHub Actions runs automatically on every push and pull request:
+- **Luacheck** (`.luacheckrc`, Lua 5.1 + WoW globals)
+- **XML & `.toc` validation** (`xmllint` + file existence checks)
+- **Unit tests** (`lua5.1 tests/run_tests.lua` using a lightweight mocked WoW API)
+
+Pushing a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) runs the full test suite and publishes a clean `TrackpadSteer-v0.2.0.zip` on GitHub Releases.
