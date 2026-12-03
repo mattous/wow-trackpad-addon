@@ -306,6 +306,58 @@ test("PLAYER_LEAVING_WORLD resets steering, toggle, and camera orbit", function(
     assertFalse(env.frames["TrackpadSteerIndicator"]:IsShown())
 end)
 
+test("Native Options panel registers all controls, applies changes, and syncs with /ts", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    assertEq(#env.settings.registeredCategories, 1, "Should register TrackpadSteer settings category")
+    assertEq(env.settings.registeredCategories[1].name, "TrackpadSteer")
+    assertEq(#env.settings.controls, 10, "Should register all 10 option controls")
+
+    -- Dropdown options should list all 10 modifier keys
+    local holdCtrl
+    local sliderCtrl
+    for i = 1, #env.settings.controls do
+        local c = env.settings.controls[i]
+        if c.setting.variable == "TRACKPADSTEER_HOLD_KEY" then
+            holdCtrl = c
+        elseif c.setting.variable == "TRACKPADSTEER_CAM_SPEED" then
+            sliderCtrl = c
+        end
+    end
+    assertTrue(holdCtrl ~= nil, "Hold key dropdown should exist")
+    local opts = holdCtrl.optionsFn()
+    assertEq(#opts, 10, "Modifier dropdown should have 10 choices")
+    assertEq(opts[1].value, "SHIFT")
+    assertEq(opts[10].value, "NONE")
+
+    -- Changing hold key via Options panel updates DB and movement overrides
+    env.settings.byVar["TRACKPADSTEER_HOLD_KEY"].set("ALT")
+    assertEq(TrackpadSteerDB.holdKey, "ALT")
+    assertEq(env.getOverrides()["ALT-SPACE"], "JUMP")
+
+    -- Slider rounds floating-point drift and clamps bounds; formatter formats cleanly
+    assertTrue(sliderCtrl ~= nil, "Camera speed slider should exist")
+    env.settings.byVar["TRACKPADSTEER_CAM_SPEED"].set(1.1000000238419)
+    assertEq(TrackpadSteerDB.camSpeed, 1.1)
+    env.settings.byVar["TRACKPADSTEER_CAM_SPEED"].set(99)
+    assertEq(TrackpadSteerDB.camSpeed, 5.0)
+    assertEq(sliderCtrl.sliderOptions.formatters.RIGHT(1.1000000238419), "1.1")
+
+    -- Disabling via Options panel clears overrides and blocks steering
+    env.settings.byVar["TRACKPADSTEER_ENABLED"].set(false)
+    assertEq(TrackpadSteerDB.enabled, false)
+    assertEq(env.getOverrides()["ALT-SPACE"], nil)
+
+    -- /ts options and /ts config open the registered category
+    env.slash("options")
+    assertEq(env.settings.openedCategoryID, env.settings.registeredCategories[1]:GetID())
+
+    -- Slash commands notify Blizzard Settings so the panel stays in sync
+    env.slash("enable")
+    assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_ENABLED")
+end)
+
 io.write(string.format("\nResults: %d passed, %d failed\n", passed, failed))
 if failed > 0 then
     os.exit(1)

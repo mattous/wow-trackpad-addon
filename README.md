@@ -33,6 +33,9 @@ A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addo
 
 ## Usage
 
+### Options Menu
+Open **Options → AddOns → TrackpadSteer** (or run `/ts options`) to configure all settings via WoW's native settings UI—including steer/camera hold modifiers, camera orbit speed, axis inversion, jump passthrough, UI click preservation, auto-pause, and the toggle indicator.
+
 ### Keybindings
 Open **Options → Keybindings → AddOns → TrackpadSteer** to bind:
 - **Hold to Steer** — any regular key (useful if you'd rather not use a modifier key)
@@ -41,6 +44,7 @@ Open **Options → Keybindings → AddOns → TrackpadSteer** to bind:
 
 ### Slash Commands
 - `/ts` — Show current settings and command list
+- `/ts options` — Open the **Options → AddOns → TrackpadSteer** settings panel (alias: `/ts config`)
 - `/ts toggle` — Toggle steering on/off
 - `/ts key <key>` — Change steer hold modifier (`shift`, `lshift`, `rshift`, `alt`, `lalt`, `ralt`, `ctrl`, `lctrl`, `rctrl`, `none`)
 - `/ts camkey <key>` — Change camera orbit hold modifier (same options, default: `ctrl`)

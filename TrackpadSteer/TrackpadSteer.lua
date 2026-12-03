@@ -86,8 +86,29 @@ local MODIFIER_CONFIG = {
     },
 }
 
+local MODIFIER_ORDER = {
+    "SHIFT", "LSHIFT", "RSHIFT",
+    "ALT", "LALT", "RALT",
+    "CTRL", "LCTRL", "RCTRL",
+    "NONE",
+}
+
+local SETTING_VARS = {
+    enabled = "TRACKPADSTEER_ENABLED",
+    holdKey = "TRACKPADSTEER_HOLD_KEY",
+    cameraKey = "TRACKPADSTEER_CAMERA_KEY",
+    camSpeed = "TRACKPADSTEER_CAM_SPEED",
+    camInvertX = "TRACKPADSTEER_CAM_INVERT_X",
+    camInvertY = "TRACKPADSTEER_CAM_INVERT_Y",
+    allowJump = "TRACKPADSTEER_ALLOW_JUMP",
+    ignoreOverUI = "TRACKPADSTEER_IGNORE_OVER_UI",
+    autoPause = "TRACKPADSTEER_AUTO_PAUSE",
+    showIndicator = "TRACKPADSTEER_SHOW_INDICATOR",
+}
+
 -- Runtime state
 local db = nil
+local settingsCategory = nil
 local heldModifiers = {}       -- Map of modifier key string -> true while held
 local holdModifierActive = false
 local holdBindingActive = false
@@ -617,6 +638,209 @@ local function UpdateMovementOverrides()
     end
 end
 
+-- Native Blizzard Settings UI (Options -> AddOns -> TrackpadSteer)
+-- Uses Blizzard's virtualized vertical layout so widgets are only created when the menu is opened (0% idle CPU).
+local function NotifySettingChanged(dbKey)
+    if Settings and Settings.NotifyUpdate and SETTING_VARS[dbKey] then
+        Settings.NotifyUpdate(SETTING_VARS[dbKey])
+    end
+end
+
+local function InitSettingsPanel()
+    if settingsCategory or not Settings or not Settings.RegisterVerticalLayoutCategory then
+        return
+    end
+
+    local createCheckbox = Settings.CreateCheckbox or Settings.CreateCheckBox
+    local createDropdown = Settings.CreateDropdown or Settings.CreateDropDown
+    local createTextContainer = Settings.CreateControlTextContainer or Settings.CreateDropDownTextContainer
+    if not createCheckbox or not createDropdown or not createTextContainer or not Settings.CreateSlider then
+        return
+    end
+
+    local varTypeBool = (Settings.VarType and Settings.VarType.Boolean) or "boolean"
+    local varTypeString = (Settings.VarType and Settings.VarType.String) or "string"
+    local varTypeNumber = (Settings.VarType and Settings.VarType.Number) or "number"
+
+    local category = Settings.RegisterVerticalLayoutCategory("TrackpadSteer")
+    settingsCategory = category
+
+    local function addCheckbox(dbKey, label, tooltip, onChange)
+        local setting = Settings.RegisterProxySetting(
+            category,
+            SETTING_VARS[dbKey],
+            varTypeBool,
+            label,
+            DEFAULTS[dbKey],
+            function()
+                return db and db[dbKey]
+            end,
+            function(value)
+                if not db then
+                    return
+                end
+                db[dbKey] = value and true or false
+                if onChange then
+                    onChange(db[dbKey])
+                end
+            end
+        )
+        createCheckbox(category, setting, tooltip)
+    end
+
+    local function getModifierOptions()
+        local container = createTextContainer()
+        for i = 1, #MODIFIER_ORDER do
+            local modKey = MODIFIER_ORDER[i]
+            container:Add(modKey, MODIFIER_CONFIG[modKey].label)
+        end
+        return container:GetData()
+    end
+
+    local function addModifierDropdown(dbKey, label, tooltip, onChange)
+        local setting = Settings.RegisterProxySetting(
+            category,
+            SETTING_VARS[dbKey],
+            varTypeString,
+            label,
+            DEFAULTS[dbKey],
+            function()
+                return db and db[dbKey] or DEFAULTS[dbKey]
+            end,
+            function(value)
+                if not db or not MODIFIER_CONFIG[value] then
+                    return
+                end
+                db[dbKey] = value
+                if onChange then
+                    onChange(value)
+                end
+            end
+        )
+        createDropdown(category, setting, getModifierOptions, tooltip)
+    end
+
+    addCheckbox(
+        "enabled",
+        "Enable TrackpadSteer",
+        "Master switch for TrackpadSteer steering, camera orbit, and movement overrides.",
+        function()
+            SyncSteering()
+            UpdateMovementOverrides()
+        end
+    )
+
+    addModifierDropdown(
+        "holdKey",
+        "Steer Hold Modifier",
+        "Hold this modifier key and glide on the trackpad to steer your character and camera.",
+        function()
+            wipe(heldModifiers)
+            holdModifierActive = false
+            SyncSteering()
+            UpdateMovementOverrides()
+        end
+    )
+
+    addModifierDropdown(
+        "cameraKey",
+        "Camera Orbit Hold Modifier",
+        "Hold this modifier key and glide on the trackpad to orbit the camera without turning your character.",
+        function()
+            wipe(heldModifiers)
+            cameraModifierActive = false
+            SyncSteering()
+            UpdateMovementOverrides()
+        end
+    )
+
+    local speedSetting = Settings.RegisterProxySetting(
+        category,
+        SETTING_VARS.camSpeed,
+        varTypeNumber,
+        "Camera Orbit Speed",
+        DEFAULTS.camSpeed,
+        function()
+            return db and db.camSpeed or DEFAULTS.camSpeed
+        end,
+        function(value)
+            if not db or type(value) ~= "number" then
+                return
+            end
+            local clamped = math.max(0.2, math.min(5.0, value))
+            db.camSpeed = math.floor(clamped * 100 + 0.5) / 100
+        end
+    )
+    local sliderOptions = Settings.CreateSliderOptions(0.2, 5.0, 0.1)
+    if MinimalSliderWithSteppersMixin and MinimalSliderWithSteppersMixin.Label and sliderOptions and sliderOptions.SetLabelFormatter then
+        sliderOptions:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
+            return string.format("%.1f", value)
+        end)
+    end
+    Settings.CreateSlider(
+        category,
+        speedSetting,
+        sliderOptions,
+        "Sensitivity multiplier when orbiting the camera (0.2 to 5.0)."
+    )
+
+    addCheckbox(
+        "camInvertX",
+        "Invert Camera Left / Right",
+        "Flip horizontal rotation direction when orbiting the camera."
+    )
+
+    addCheckbox(
+        "camInvertY",
+        "Invert Camera Up / Down",
+        "Flip vertical pitch direction when orbiting the camera."
+    )
+
+    addCheckbox(
+        "allowJump",
+        "Allow Jump While Holding Modifiers",
+        "Adds a session-only override so Jump (e.g. Shift+Space) still works instead of opening the PvP scoreboard.",
+        function()
+            UpdateMovementOverrides()
+        end
+    )
+
+    addCheckbox(
+        "ignoreOverUI",
+        "Preserve UI Shift/Ctrl-Clicks",
+        "Skips starting modifier steering or camera orbit when hovering chat, bags, vendors, or other UI panels."
+    )
+
+    addCheckbox(
+        "autoPause",
+        "Auto-Pause Toggle Mode in Menus",
+        "Automatically releases your cursor in Toggle Mode whenever menus, bags, maps, popups, or chat open.",
+        function()
+            SyncSteering()
+        end
+    )
+
+    addCheckbox(
+        "showIndicator",
+        "Show Toggle Mode Indicator",
+        "Displays a subtle on-screen STEER: ON / STEER: PAUSED pill while Toggle Mode is active.",
+        function()
+            UpdateIndicator()
+        end
+    )
+
+    Settings.RegisterAddOnCategory(category)
+end
+
+local function OpenSettingsPanel()
+    if not settingsCategory or not Settings or not Settings.OpenToCategory then
+        Print("Options panel is not available in this client. Use |cffffff00/ts help|r for slash commands.")
+        return
+    end
+    local categoryID = (settingsCategory.GetID and settingsCategory:GetID()) or settingsCategory.ID
+    Settings.OpenToCategory(categoryID)
+end
+
 -- Event handlers
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
@@ -656,10 +880,11 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         db = TrackpadSteerDB
 
         UpdateMovementOverrides()
+        InitSettingsPanel()
 
         local holdCfg = MODIFIER_CONFIG[db.holdKey]
         local camCfg = MODIFIER_CONFIG[db.cameraKey]
-        Print("Loaded. Hold |cffffff00" .. holdCfg.label .. "|r to steer, |cffffff00" .. camCfg.label .. "|r to move camera. Type |cffffff00/ts|r for options.")
+        Print("Loaded. Hold |cffffff00" .. holdCfg.label .. "|r to steer, |cffffff00" .. camCfg.label .. "|r to move camera. Type |cffffff00/ts|r or open |cffffff00Options -> AddOns -> TrackpadSteer|r.")
         return
     end
 
@@ -748,6 +973,7 @@ end
 
 local function PrintHelp()
     Print("Commands:")
+    Print("  |cffffff00/ts options|r - Open the TrackpadSteer panel under Options -> AddOns")
     Print("  |cffffff00/ts toggle|r - Toggle steering on/off")
     Print("  |cffffff00/ts key <key>|r - Set steer hold modifier: shift, lshift, rshift, alt, lalt, ralt, ctrl, lctrl, rctrl, none")
     Print("  |cffffff00/ts camkey <key>|r - Set camera orbit hold modifier (same key options)")
@@ -778,6 +1004,8 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
     if cmd == "" or cmd == "help" then
         PrintStatus()
         PrintHelp()
+    elseif cmd == "options" or cmd == "config" or cmd == "settings" then
+        OpenSettingsPanel()
     elseif cmd == "status" then
         PrintStatus()
     elseif cmd == "toggle" then
@@ -792,6 +1020,7 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         db.holdKey = arg
         SyncSteering()
         UpdateMovementOverrides()
+        NotifySettingChanged("holdKey")
         Print("Steer hold modifier set to |cffffff00" .. arg .. "|r (" .. MODIFIER_CONFIG[arg].label .. ").")
         if arg ~= "NONE" and arg == db.cameraKey then
             Print("|cffffc857Note:|r Camera modifier is also set to " .. arg .. ". Use |cffffff00/ts camkey|r to choose a different key.")
@@ -806,6 +1035,7 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         db.cameraKey = arg
         SyncSteering()
         UpdateMovementOverrides()
+        NotifySettingChanged("cameraKey")
         Print("Camera hold modifier set to |cffffff00" .. arg .. "|r (" .. MODIFIER_CONFIG[arg].label .. ").")
         if arg ~= "NONE" and arg == db.holdKey then
             Print("|cffffc857Note:|r Steer modifier is also set to " .. arg .. ". Use |cffffff00/ts key|r to choose a different key.")
@@ -817,13 +1047,16 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
             return
         end
         db.camSpeed = num
+        NotifySettingChanged("camSpeed")
         Print("Camera orbit speed set to |cffffff00" .. string.format("%.2f", db.camSpeed) .. "|r.")
     elseif cmd == "caminvert" then
         if arg == "" or arg == "X" or arg == "H" or arg == "LR" then
             db.camInvertX = not db.camInvertX
+            NotifySettingChanged("camInvertX")
             Print("Camera horizontal (left/right) invert: " .. (db.camInvertX and "|cff4fd1c5ON|r" or "OFF"))
         elseif arg == "Y" or arg == "V" or arg == "UD" then
             db.camInvertY = not db.camInvertY
+            NotifySettingChanged("camInvertY")
             Print("Camera vertical (up/down) invert: " .. (db.camInvertY and "|cff4fd1c5ON|r" or "OFF"))
         else
             Print("Usage: |cffffff00/ts caminvert x|r (left/right) or |cffffff00/ts caminvert y|r (up/down)")
@@ -831,27 +1064,33 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
     elseif cmd == "jump" then
         db.allowJump = not db.allowJump
         UpdateMovementOverrides()
+        NotifySettingChanged("allowJump")
         Print("Jump while holding modifiers: " .. (db.allowJump and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
     elseif cmd == "uicheck" then
         db.ignoreOverUI = not db.ignoreOverUI
+        NotifySettingChanged("ignoreOverUI")
         Print("Preserve UI Shift/Ctrl-clicks when hovering UI: " .. (db.ignoreOverUI and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
     elseif cmd == "autopause" then
         db.autoPause = not db.autoPause
         SyncSteering()
+        NotifySettingChanged("autoPause")
         Print("Auto-pause in menus/bags/chat: " .. (db.autoPause and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
     elseif cmd == "indicator" then
         db.showIndicator = not db.showIndicator
         UpdateIndicator()
+        NotifySettingChanged("showIndicator")
         Print("Toggle indicator: " .. (db.showIndicator and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
     elseif cmd == "enable" then
         db.enabled = true
         SyncSteering()
         UpdateMovementOverrides()
+        NotifySettingChanged("enabled")
         Print("|cff4fd1c5Enabled.|r")
     elseif cmd == "disable" then
         db.enabled = false
         SyncSteering()
         UpdateMovementOverrides()
+        NotifySettingChanged("enabled")
         Print("|cffff6b6bDisabled.|r")
     else
         Print("Unknown command '" .. cmd .. "'. Type |cffffff00/ts help|r for usage.")

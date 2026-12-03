@@ -133,6 +133,14 @@ function MockWoW.create(opts)
             down = nil,
         },
         viewEvents = {},
+        settings = {
+            categories = {},
+            registeredCategories = {},
+            controls = {},
+            byVar = {},
+            notified = {},
+            openedCategoryID = nil,
+        },
     }
 
     -- Core WoW globals
@@ -313,6 +321,98 @@ function MockWoW.create(opts)
     function GetUIPanel(slot)
         return env.uiPanels[slot]
     end
+
+    MinimalSliderWithSteppersMixin = {
+        Label = {
+            Right = "RIGHT",
+            Min = "MIN",
+            Max = "MAX",
+            Top = "TOP",
+        },
+    }
+
+    Settings = {
+        VarType = {
+            Boolean = "boolean",
+            String = "string",
+            Number = "number",
+        },
+        RegisterVerticalLayoutCategory = function(name)
+            local id = #env.settings.categories + 1
+            local cat = { ID = id, name = name }
+            function cat:GetID()
+                return self.ID
+            end
+            env.settings.categories[id] = cat
+            return cat, {}
+        end,
+        RegisterAddOnCategory = function(category)
+            env.settings.registeredCategories[#env.settings.registeredCategories + 1] = category
+        end,
+        RegisterProxySetting = function(category, variable, varType, name, defaultValue, getter, setter)
+            local s = {
+                category = category,
+                variable = variable,
+                varType = varType,
+                name = name,
+                defaultValue = defaultValue,
+                get = getter,
+                set = setter,
+            }
+            env.settings.byVar[variable] = s
+            return s
+        end,
+        CreateControlTextContainer = function()
+            local data = {}
+            local container = {}
+            function container:Add(value, label)
+                data[#data + 1] = { value = value, label = label }
+            end
+            function container:GetData()
+                return data
+            end
+            return container
+        end,
+        CreateCheckbox = function(category, setting, tooltip)
+            env.settings.controls[#env.settings.controls + 1] = {
+                kind = "checkbox",
+                category = category,
+                setting = setting,
+                tooltip = tooltip,
+            }
+        end,
+        CreateDropdown = function(category, setting, optionsFn, tooltip)
+            env.settings.controls[#env.settings.controls + 1] = {
+                kind = "dropdown",
+                category = category,
+                setting = setting,
+                optionsFn = optionsFn,
+                tooltip = tooltip,
+            }
+        end,
+        CreateSliderOptions = function(minVal, maxVal, step)
+            local optsObj = { min = minVal, max = maxVal, step = step, formatters = {} }
+            function optsObj:SetLabelFormatter(labelKey, fn)
+                self.formatters[labelKey] = fn
+            end
+            return optsObj
+        end,
+        CreateSlider = function(category, setting, sliderOptions, tooltip)
+            env.settings.controls[#env.settings.controls + 1] = {
+                kind = "slider",
+                category = category,
+                setting = setting,
+                sliderOptions = sliderOptions,
+                tooltip = tooltip,
+            }
+        end,
+        OpenToCategory = function(categoryID)
+            env.settings.openedCategoryID = categoryID
+        end,
+        NotifyUpdate = function(variable)
+            env.settings.notified[#env.settings.notified + 1] = variable
+        end,
+    }
 
     -- Helper methods for tests
     function env.makeMockFrame(name, parent, frameOpts)
