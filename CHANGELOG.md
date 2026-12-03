@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to **TrackpadSteer** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-03
+
+### Added
+- **Hold-to-Steer (default: `Shift`):** Hold a configurable modifier key (or bind any regular key under **Options → Keybindings → AddOns → TrackpadSteer**) to steer your character and camera smoothly with a trackpad.
+- **Hold-to-Move-Camera (default: `Control`):** Hold a modifier or keybind to orbit the camera around your character without changing character facing, with configurable sensitivity (`/ts camspeed`) and independent horizontal/vertical inversion (`/ts caminvert [x|y]`).
+- **Toggle Steering (`/ts toggle` or keybind):** Hands-free steering mode with automatic cursor release when menus, bags, maps, popups, or chat open (`/ts autopause`) and an optional subtle status pill (`/ts indicator`).
+- **UI Click Preservation (`/ts uicheck`):** Avoids hijacking `Shift+Click` and `Ctrl+Click` when hovering over chat, bags, vendors, or other UI elements, while still allowing steering over world overlays and nameplates.
+- **Jump & Movement Passthrough (`/ts jump`):** Session-only, combat-safe override bindings so jumping (`Shift+Space` / `Ctrl+Space`) and moving backward (`Ctrl+S`) continue working while holding steering/camera modifiers.
+- **OS Key-Up Recovery:** Automatically detects and recovers from missed modifier key-up events (such as `Cmd+Tab` on macOS).
+- **CI & Automated Releases:** GitHub Actions pipeline with Luacheck linting, XML/`.toc` validation, Lua 5.1 unit tests with a WoW API mock, and automated release zip packaging on version tags.
+
+[Unreleased]: https://github.com/mattous/wow-trackpad-addon/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mattous/wow-trackpad-addon/releases/tag/v0.1.0

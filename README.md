@@ -60,3 +60,5 @@ GitHub Actions runs automatically on every push and pull request:
 - **Unit tests** (`lua5.1 tests/run_tests.lua` using a lightweight mocked WoW API)
 
 Pushing a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) runs the full test suite and publishes a clean `TrackpadSteer-v0.2.0.zip` on GitHub Releases.
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.
