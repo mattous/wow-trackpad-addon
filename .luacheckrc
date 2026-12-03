@@ -75,6 +75,7 @@ globals = {
     "TrackpadSteerDB",
     "TrackpadSteer_OnHoldBinding",
     "TrackpadSteer_OnCameraBinding",
+    "TrackpadSteer_OnFlipBinding",
     "TrackpadSteer_Toggle",
     "TrackpadSteer_FlipCamera",
     "BINDING_HEADER_TRACKPADSTEER",

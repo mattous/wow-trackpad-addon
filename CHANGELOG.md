@@ -8,7 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - **Steer Drag Threshold (default: `6 px`):** Modifier-hold steering now waits for slight trackpad movement (and ignores movement while a mouse button is held) before locking the cursor, so **`Shift+Right-Click` auto-looting corpses** and `Shift+keybinds` work naturally. Configurable via **Options → AddOns → TrackpadSteer → Steer Drag Threshold** or `/ts threshold <0-20>` (`0` for instant).
-- **Flip Camera 180° (default: `Option / Alt`):** Quick-tap and release `Option`/`Alt` (configurable via `/ts flipkey`, Options dropdown, or the **Flip Camera 180°** keybind; also `/ts flip`) to flip the camera 180° via `FlipCameraYaw(180)`. Cancels on mouse clicks or long holds (`> 0.35s`) so `Alt+Right-Click` auto-looting and `Alt` self-cast work without flipping, while staying usable during active steering.
+- **Flip Camera 180° (default: `Option / Alt`, with Tap or Hold modes):** Supports two modes via **Options → AddOns → TrackpadSteer → Flip Camera 180° Mode** or `/ts flipmode [tap|hold]`:
+  - **Tap to Flip (default):** Quick-tap and release `Option`/`Alt` to toggle 180° (cancels on clicks or long holds `> 0.35s` so `Alt+Right-Click` looting works).
+  - **Hold to Look Behind:** Hold `Option`/`Alt` (or the **Flip Camera 180°** keybind) to look behind your character and automatically snap back forward on release (with `Cmd+Tab` stuck-key recovery).
 - **Click-Steady Camera Orbit:** Holding a mouse button while using `Control` camera orbit pauses orbit rotation so `Ctrl+Right-Click` corpse looting never wobbles the camera.
 - Custom Warcraft-style addon icon (`Media/Icon.tga`, `## IconTexture:` in `TrackpadSteer.toc`) for the in-game AddOn List.
 - Native Blizzard Options panel under **Options → AddOns → TrackpadSteer** (and `/ts options` / `/ts config` shortcut) for configuring all settings with zero idle CPU overhead.

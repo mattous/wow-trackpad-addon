@@ -45,6 +45,7 @@ test("Initializes defaults and movement overrides on load", function()
     assertEq(TrackpadSteerDB.holdKey, "SHIFT")
     assertEq(TrackpadSteerDB.cameraKey, "CTRL")
     assertEq(TrackpadSteerDB.flipKey, "ALT")
+    assertEq(TrackpadSteerDB.flipMode, "TAP")
     assertEq(TrackpadSteerDB.steerDragThreshold, 6)
     assertEq(TrackpadSteerDB.camSpeed, 1.0)
     assertEq(TrackpadSteerDB.camInvertX, false)
@@ -387,7 +388,7 @@ test("Native Options panel registers all controls, applies changes, and syncs wi
 
     assertEq(#env.settings.registeredCategories, 1, "Should register TrackpadSteer settings category")
     assertEq(env.settings.registeredCategories[1].name, "TrackpadSteer")
-    assertEq(#env.settings.controls, 14, "Should register all 14 option controls")
+    assertEq(#env.settings.controls, 15, "Should register all 15 option controls")
 
     -- Dropdown options should list all 10 modifier keys
     local holdCtrl
@@ -520,6 +521,53 @@ test("Alt flips camera 180 on quick tap release while preserving Alt+Right-Click
     env.tick(0.05)
     env.releaseModifier("LALT")
     assertEq(#env.cameraFlips, 4, "Alt should not flip when flipKey is NONE")
+end)
+
+test("Flip camera HOLD mode looks behind while held, flips back on release, and recovers from Cmd+Tab", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    env.slash("flipmode hold")
+    assertEq(TrackpadSteerDB.flipMode, "HOLD")
+    assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_FLIP_MODE")
+
+    -- Holding LALT flips 180 immediately; pressing/releasing RALT while LALT is held keeps it flipped; releasing LALT flips back
+    env.pressModifier("LALT")
+    assertEq(#env.cameraFlips, 1, "HOLD mode should flip immediately on press")
+    env.pressModifier("RALT")
+    env.releaseModifier("RALT")
+    assertEq(#env.cameraFlips, 1, "Releasing RALT while LALT is still held should stay looking behind")
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 2, "Releasing last Alt key should flip back forward")
+    assertEq(env.frames["TrackpadSteerFrame"]:GetScript("OnUpdate"), nil, "OnUpdate should detach when idle")
+
+    -- Ignored press (typing in chat or hovering UI) does not flip on press OR release
+    env.keyboardFocus = env.makeMockFrame("ChatFrame1EditBox", UIParent)
+    env.pressModifier("LALT")
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 2, "Should not flip while typing in chat")
+    env.keyboardFocus = nil
+
+    -- Cmd+Tab drops Alt key-up -> OnUpdate safety poll flips camera back and detaches
+    env.pressModifier("LALT")
+    assertEq(#env.cameraFlips, 3)
+    env.modifiers.LALT = false
+    env.tick(0.06)
+    assertEq(#env.cameraFlips, 4, "Cmd+Tab recovery should flip camera back forward")
+    assertEq(env.frames["TrackpadSteerFrame"]:GetScript("OnUpdate"), nil, "OnUpdate should detach after recovery")
+
+    -- Regular keybinding respects HOLD mode on down/up
+    TrackpadSteer_OnFlipBinding("down")
+    assertEq(#env.cameraFlips, 5)
+    TrackpadSteer_OnFlipBinding("up")
+    assertEq(#env.cameraFlips, 6)
+
+    -- Toggling back to TAP with /ts flipmode (no args)
+    env.slash("flipmode")
+    assertEq(TrackpadSteerDB.flipMode, "TAP")
+    TrackpadSteer_OnFlipBinding("down")
+    TrackpadSteer_OnFlipBinding("up")
+    assertEq(#env.cameraFlips, 7, "TAP mode keybind should flip only once on down")
 end)
 
 io.write(string.format("\nResults: %d passed, %d failed\n", passed, failed))

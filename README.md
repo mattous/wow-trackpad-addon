@@ -10,7 +10,7 @@ A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addo
 
 - **Hold-to-Steer (default: `Shift`)**: Hold `Shift` (configurable to Left/Right Shift, Option/Alt, Control, or any regular key via WoW's Keybindings menu) and glide your finger on the trackpad to turn your character and camera. Uses a subtle 6 px drag threshold so **`Shift+Right-Click` corpse looting** and `Shift+keybinds` continue working without cursor hijacking.
 - **Hold-to-Move-Camera (default: `Control`)**: Hold `Control` (also configurable or bindable to any key) and glide on the trackpad to orbit the camera around your character without changing which way your character is facing. Automatically pauses while a mouse button is held so `Ctrl+Right-Click` looting stays steady.
-- **Flip Camera 180° (default: `Option / Alt`)**: Quick-tap `Option` / `Alt` (configurable or bindable to any key) to flip the camera 180° behind you—pair with holding `Shift` + a tiny trackpad nudge for a quick about-face. Triggers on tap release and cancels on clicks or long holds so `Alt+Right-Click` auto-looting keeps working.
+- **Flip Camera 180° (default: `Option / Alt`)**: Supports both **Tap to Flip** (quick-tap toggles 180° while cancelling on clicks/long holds so `Alt+Right-Click` looting keeps working) and **Hold to Look Behind** (hold to look behind your character, release to snap back forward). Configurable via Options, `/ts flipmode [tap|hold]`, or a custom keybind.
 - **Toggle Steering**: Tap a bound key (or run `/ts toggle`) to stay in trackpad steering mode hands-free.
 - **Smart Auto-Pause (Toggle Mode)**: Automatically releases your cursor when you open menus, maps, bags, vendors, popups, or chat, and resumes steering as soon as you close them.
 - **UI Click Preservation**: Automatically skips activating modifier steering/orbit when your cursor is hovering over UI elements (chat, bags, quest log, vendors, etc.), so `Shift+Click` links/stack-splitting and `Ctrl+Click` previews keep working normally.
@@ -54,6 +54,7 @@ Open **Options → Keybindings → AddOns → TrackpadSteer** to bind:
 - `/ts threshold <0-20>` — Set cursor movement (in px) before modifier steering engages (`0` = instant, default: `6`; preserves `Shift+Right-Click` looting)
 - `/ts camkey <key>` — Change camera orbit hold modifier (same options, default: `ctrl`)
 - `/ts flipkey <key>` — Change 180° camera flip modifier (same options, default: `alt`)
+- `/ts flipmode [tap|hold]` — Switch 180° flip between `tap` (toggle) and `hold` (look behind while held, flip back on release)
 - `/ts flip` — Flip the camera 180° immediately
 - `/ts camspeed <0.2-5.0>` — Adjust camera orbit sensitivity (default: `1.0`)
 - `/ts caminvert [x|y]` — Invert camera orbit left/right (`x`) or up/down (`y`)
