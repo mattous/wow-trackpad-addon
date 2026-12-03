@@ -365,10 +365,10 @@ function MockWoW.create(opts)
         CreateControlTextContainer = function()
             local data = {}
             local container = {}
-            function container:Add(value, label)
+            container.Add = function(_, value, label)
                 data[#data + 1] = { value = value, label = label }
             end
-            function container:GetData()
+            container.GetData = function()
                 return data
             end
             return container
