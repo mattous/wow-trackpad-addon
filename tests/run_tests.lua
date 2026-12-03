@@ -48,7 +48,7 @@ test("Initializes defaults and movement overrides on load", function()
     assertEq(TrackpadSteerDB.camInvertX, false)
     assertEq(TrackpadSteerDB.camInvertY, false)
     assertEq(TrackpadSteerDB.allowJump, true)
-    assertEq(TrackpadSteerDB.guardModifierTraps, true)
+    assertEq(TrackpadSteerDB.guardModifierTraps, false)
     assertEq(TrackpadSteerDB.ignoreOverUI, true)
     assertEq(TrackpadSteerDB.autoPause, true)
     assertEq(TrackpadSteerDB.showStartupMessage, true)
@@ -57,11 +57,11 @@ test("Initializes defaults and movement overrides on load", function()
     local ov = env.getOverrides()
     assertEq(ov["SHIFT-SPACE"], "JUMP", "SHIFT-SPACE should override to JUMP")
     assertEq(ov["CTRL-SPACE"], "JUMP", "CTRL-SPACE should override to JUMP")
-    assertEq(ov["CTRL-S"], "MOVEBACKWARD", "CTRL-S default TOGGLESOUND should override to MOVEBACKWARD")
-    assertEq(ov["CTRL-M"], "TOGGLEWORLDMAP", "CTRL-M default TOGGLEMUSIC should override to TOGGLEWORLDMAP")
-    assertEq(ov["CTRL-R"], "REPLY", "CTRL-R default TOGGLEFPS should override to REPLY")
-    assertEq(ov["SHIFT-M"], "TOGGLEWORLDMAP", "SHIFT-M default TOGGLEBATTLEFIELDMINIMAP should override to TOGGLEWORLDMAP")
-    assertEq(ov["ALT-Z"], nil, "ALT-Z should not be overridden while ALT is not an active modifier")
+    assertEq(ov["CTRL-S"], nil, "CTRL-S should remain unblocked by default so original shortcut works")
+    assertEq(ov["CTRL-M"], nil, "CTRL-M should remain unblocked by default so original shortcut works")
+    assertEq(ov["CTRL-R"], nil, "CTRL-R should remain unblocked by default")
+    assertEq(ov["SHIFT-M"], nil, "SHIFT-M should remain unblocked by default")
+    assertEq(ov["ALT-Z"], nil, "ALT-Z should remain unblocked by default")
 end)
 
 test("Hold Shift starts and stops mouselook steering", function()
@@ -182,30 +182,37 @@ test("Defers override binding changes during combat lockdown", function()
     assertEq(env.getOverrides()["SHIFT-SPACE"], nil, "Old SHIFT-SPACE override should be cleared")
 end)
 
-test("Does not overwrite custom bindings and toggles modifier trap guards cleanly", function()
+test("Opt-in modifier shortcut blocking redirects defaults without overwriting custom binds", function()
     local env = MockWoW.create()
     env.bindingActions["CTRL-S"] = "ACTIONBUTTON5"
     env.bindingActions["CTRL-M"] = "MACRO MyMount"
     env.loadAddon()
 
-    assertEq(env.getOverrides()["CTRL-S"], nil, "Custom CTRL-S keybind should not be overridden")
-    assertEq(env.getOverrides()["CTRL-M"], nil, "Custom CTRL-M keybind should not be overridden")
-    assertEq(env.getOverrides()["CTRL-R"], "REPLY", "Default CTRL-R should still be guarded")
-    assertEq(env.getOverrides()["SHIFT-M"], "TOGGLEWORLDMAP", "Default SHIFT-M should still be guarded")
+    -- Off by default: original shortcuts remain untouched
+    assertEq(env.getOverrides()["CTRL-R"], nil)
+    assertEq(env.getOverrides()["SHIFT-M"], nil)
     assertEq(env.getOverrides()["CTRL-SPACE"], "JUMP", "CTRL-SPACE jump override should still apply")
 
-    -- Switching steer key to ALT guards ALT-Z and drops SHIFT-M
+    -- Enable blocking via /ts traps
+    env.slash("traps")
+    assertEq(TrackpadSteerDB.guardModifierTraps, true)
+    assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_GUARD_TRAPS")
+    assertEq(env.getOverrides()["CTRL-S"], nil, "Custom CTRL-S keybind should not be overridden")
+    assertEq(env.getOverrides()["CTRL-M"], nil, "Custom CTRL-M keybind should not be overridden")
+    assertEq(env.getOverrides()["CTRL-R"], "REPLY", "Default CTRL-R should be redirected when enabled")
+    assertEq(env.getOverrides()["SHIFT-M"], "TOGGLEWORLDMAP", "Default SHIFT-M should be redirected when enabled")
+
+    -- Switching steer key to ALT blocks ALT-Z and drops SHIFT-M
     env.slash("key alt")
-    assertEq(env.getOverrides()["ALT-Z"], "TOGGLESHEATH", "ALT-Z should be guarded when ALT is active")
+    assertEq(env.getOverrides()["ALT-Z"], "TOGGLESHEATH", "ALT-Z should be blocked when ALT is active")
     assertEq(env.getOverrides()["SHIFT-M"], nil, "SHIFT-M should clear when SHIFT is no longer active")
 
-    -- Turning traps off via /ts traps clears all trap guards while preserving jump override
+    -- Turning traps back off clears all shortcut overrides while keeping jump override
     env.slash("traps")
     assertEq(TrackpadSteerDB.guardModifierTraps, false)
-    assertEq(env.getOverrides()["ALT-Z"], nil, "ALT-Z should clear when traps guard is off")
-    assertEq(env.getOverrides()["CTRL-R"], nil, "CTRL-R should clear when traps guard is off")
+    assertEq(env.getOverrides()["ALT-Z"], nil, "ALT-Z should clear when disabled")
+    assertEq(env.getOverrides()["CTRL-R"], nil, "CTRL-R should clear when disabled")
     assertEq(env.getOverrides()["ALT-SPACE"], "JUMP", "Jump override should remain active")
-    assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_GUARD_TRAPS")
 end)
 
 test("Toggle mode auto-pauses for menus/bags/chat and resumes on close", function()
