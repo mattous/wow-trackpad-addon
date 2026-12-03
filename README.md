@@ -1,6 +1,8 @@
 # TrackpadSteer
 
-A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addon that makes steering your character with a laptop trackpad comfortable—without holding down a trackpad click.
+A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addon that makes steering your character and orbiting the camera with a laptop trackpad comfortable—without holding down a trackpad click.
+
+> **Platform note:** This addon has only been tested on **macOS**. It uses standard WoW Lua APIs so it may also work on Windows, but it has not been verified there.
 
 ## Features
 
@@ -8,18 +10,23 @@ A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addo
 - **Hold-to-Move-Camera (default: `Control`)**: Hold `Control` (also configurable or bindable to any key) and glide on the trackpad to orbit the camera around your character without changing which way your character is facing.
 - **Toggle Steering**: Tap a bound key (or run `/ts toggle`) to stay in trackpad steering mode hands-free.
 - **Smart Auto-Pause (Toggle Mode)**: Automatically releases your cursor when you open menus, maps, bags, vendors, popups, or chat, and resumes steering as soon as you close them.
-- **Safety Recovery**: Automatically recovers if macOS swallows a key-up event (for example, `Cmd+Tab` while holding a modifier).
+- **Jump & Movement Passthrough**: Keeps `Jump` (e.g. `Shift+Space`) and `Move Backward` (`Ctrl+S`) working while holding steering/camera modifiers without permanently changing your WoW keybindings.
+- **Safety Recovery**: Automatically recovers if the OS swallows a key-up event (for example, `Cmd+Tab` while holding a modifier).
 
-## Install
+## Manual Installation
 
-Run the install script to symlink the addon into your WoW Forever `AddOns` folder:
-
-```bash
-chmod +x install.sh
-./install.sh
-```
-
-Then restart WoW Forever (the first time a new addon folder is added) and verify **TrackpadSteer** is checked in the character select AddOns list. After that, any edits take effect immediately with `/reload` in-game.
+1. Download this repository (click **Code → Download ZIP** on GitHub and unzip it, or clone it).
+2. Copy the `TrackpadSteer` folder directly into your WoW Forever `AddOns` directory:
+   - **macOS:** `/Applications/World of Warcraft/_forever_/Interface/AddOns/`
+   - **Windows:** `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\`
+3. Make sure the folder structure looks like this (not nested inside an extra folder):
+   ```text
+   _forever_/Interface/AddOns/TrackpadSteer/
+   ├── Bindings.xml
+   ├── TrackpadSteer.lua
+   └── TrackpadSteer.toc
+   ```
+4. Restart World of Warcraft: Forever, click **AddOns** on the character select screen, and confirm **TrackpadSteer** is enabled.
 
 ## Usage
 
