@@ -1,0 +1,805 @@
+-- TrackpadSteer: Smooth trackpad character steering for WoW Forever
+
+local ADDON_NAME = ...
+
+-- Keybinding display strings (shown in Options -> Keybindings -> AddOns)
+BINDING_HEADER_TRACKPADSTEER = "TrackpadSteer"
+BINDING_NAME_TRACKPADSTEER_HOLD = "Hold to Steer"
+BINDING_NAME_TRACKPADSTEER_TOGGLE = "Toggle Steering"
+BINDING_NAME_TRACKPADSTEER_CAMERA_HOLD = "Hold to Move Camera"
+
+-- Default saved configuration
+local DEFAULTS = {
+    enabled = true,
+    holdKey = "SHIFT",     -- SHIFT, LSHIFT, RSHIFT, ALT, LALT, RALT, CTRL, LCTRL, RCTRL, NONE
+    cameraKey = "CTRL",    -- Modifier key for orbiting the camera without turning your character
+    camSpeed = 1.0,        -- Sensitivity multiplier for camera orbit (0.2 - 5.0)
+    camInvertX = false,    -- Invert horizontal (left/right) camera orbit
+    camInvertY = false,    -- Invert vertical (up/down) camera orbit
+    allowJump = true,      -- Allow jumping while holding steer/camera modifiers
+    autoPause = true,      -- Auto-pause toggle steering when menus, bags, map, or chat are open
+    showIndicator = true,  -- Show subtle on-screen pill while Toggle Mode is active
+}
+
+-- Supported modifier keys and their live state-check functions
+local MODIFIER_CONFIG = {
+    SHIFT = {
+        label = "Shift (Left or Right)",
+        bindingPrefix = "SHIFT",
+        matches = { LSHIFT = true, RSHIFT = true },
+        isDown = function() return IsShiftKeyDown and IsShiftKeyDown() end,
+    },
+    LSHIFT = {
+        label = "Left Shift",
+        bindingPrefix = "SHIFT",
+        matches = { LSHIFT = true },
+        isDown = function() return IsLeftShiftKeyDown and IsLeftShiftKeyDown() end,
+    },
+    RSHIFT = {
+        label = "Right Shift",
+        bindingPrefix = "SHIFT",
+        matches = { RSHIFT = true },
+        isDown = function() return IsRightShiftKeyDown and IsRightShiftKeyDown() end,
+    },
+    ALT = {
+        label = "Option / Alt (Left or Right)",
+        bindingPrefix = "ALT",
+        matches = { LALT = true, RALT = true },
+        isDown = function() return IsAltKeyDown and IsAltKeyDown() end,
+    },
+    LALT = {
+        label = "Left Option / Alt",
+        bindingPrefix = "ALT",
+        matches = { LALT = true },
+        isDown = function() return IsLeftAltKeyDown and IsLeftAltKeyDown() end,
+    },
+    RALT = {
+        label = "Right Option / Alt",
+        bindingPrefix = "ALT",
+        matches = { RALT = true },
+        isDown = function() return IsRightAltKeyDown and IsRightAltKeyDown() end,
+    },
+    CTRL = {
+        label = "Control (Left or Right)",
+        bindingPrefix = "CTRL",
+        matches = { LCTRL = true, RCTRL = true },
+        isDown = function() return IsControlKeyDown and IsControlKeyDown() end,
+    },
+    LCTRL = {
+        label = "Left Control",
+        bindingPrefix = "CTRL",
+        matches = { LCTRL = true },
+        isDown = function() return IsLeftControlKeyDown and IsLeftControlKeyDown() end,
+    },
+    RCTRL = {
+        label = "Right Control",
+        bindingPrefix = "CTRL",
+        matches = { RCTRL = true },
+        isDown = function() return IsRightControlKeyDown and IsRightControlKeyDown() end,
+    },
+    NONE = {
+        label = "None (use Keybindings menu)",
+        bindingPrefix = nil,
+        matches = {},
+        isDown = function() return false end,
+    },
+}
+
+-- Runtime state
+local db = nil
+local heldModifiers = {}       -- Map of modifier key string -> true while held
+local holdModifierActive = false
+local holdBindingActive = false
+local cameraModifierActive = false
+local cameraBindingActive = false
+local toggleActive = false
+local togglePaused = false
+local addonStartedMouselook = false
+local elapsedSinceCheck = 0
+local pendingBindingUpdate = false
+local appliedOverrideSignature = nil
+
+-- Camera orbit tracking state
+local lastCursorX, lastCursorY = nil, nil
+local activeYawDir = 0         -- -1 left, 0 stopped, 1 right
+local activePitchDir = 0       -- -1 down, 0 stopped, 1 up
+
+local UPDATE_INTERVAL = 0.05   -- 20 Hz safety check when steering/toggled
+local BASE_DEGREES_PER_UI_UNIT = 0.35
+local MAX_VIEW_SPEED = 12.0
+
+-- Chat helper
+local function Print(msg)
+    if DEFAULT_CHAT_FRAME then
+        DEFAULT_CHAT_FRAME:AddMessage("|cff4fd1c5TrackpadSteer:|r " .. tostring(msg))
+    end
+end
+
+-- Check if any blocking input is active (typing in chat/edit box or dragging an item/spell)
+local function IsInputBlocked()
+    if GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus() ~= nil then
+        return true
+    end
+    if GetCursorInfo and GetCursorInfo() ~= nil then
+        return true
+    end
+    return false
+end
+
+-- Check if UI menus/panels/bags are open so Toggle Mode can temporarily release the cursor
+local function ShouldSuspendToggle()
+    if IsInputBlocked() then
+        return true
+    end
+
+    if GameMenuFrame and GameMenuFrame:IsShown() then return true end
+    if SettingsPanel and SettingsPanel:IsShown() then return true end
+    if InterfaceOptionsFrame and InterfaceOptionsFrame:IsShown() then return true end
+    if KeyBindingFrame and KeyBindingFrame:IsShown() then return true end
+    if WorldMapFrame and WorldMapFrame:IsShown() then return true end
+    if LootFrame and LootFrame:IsShown() then return true end
+    if CinematicFrame and CinematicFrame:IsShown() then return true end
+    if MovieFrame and MovieFrame:IsShown() then return true end
+
+    if GetUIPanel then
+        if GetUIPanel("left")
+            or GetUIPanel("center")
+            or GetUIPanel("right")
+            or GetUIPanel("doublewide")
+            or GetUIPanel("fullscreen")
+        then
+            return true
+        end
+    end
+
+    if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
+        return true
+    end
+
+    local numBags = NUM_CONTAINER_FRAMES or 13
+    for i = 1, numBags do
+        local bag = _G["ContainerFrame" .. i]
+        if bag and bag:IsShown() then
+            return true
+        end
+    end
+
+    local numPopups = STATICPOPUP_NUMDIALOGS or 4
+    for i = 1, numPopups do
+        local popup = _G["StaticPopup" .. i]
+        if popup and popup:IsShown() then
+            return true
+        end
+    end
+
+    return false
+end
+
+-- Subtle status indicator (shown only when Toggle Mode is active)
+local indicator = CreateFrame("Frame", "TrackpadSteerIndicator", UIParent)
+indicator:SetSize(118, 22)
+indicator:SetPoint("TOP", UIParent, "TOP", 0, -48)
+indicator:SetFrameStrata("HIGH")
+indicator:Hide()
+
+local indicatorBg = indicator:CreateTexture(nil, "BACKGROUND")
+indicatorBg:SetAllPoints(true)
+indicatorBg:SetColorTexture(0.06, 0.08, 0.10, 0.72)
+
+local indicatorText = indicator:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+indicatorText:SetPoint("CENTER", indicator, "CENTER", 0, 0)
+
+local function UpdateIndicator()
+    if not db or not db.showIndicator or not toggleActive then
+        indicator:Hide()
+        return
+    end
+
+    if togglePaused then
+        indicatorText:SetText("|cffffc857STEER: PAUSED|r")
+    else
+        indicatorText:SetText("|cff4fd1c5STEER: ON|r")
+    end
+    indicator:Show()
+end
+
+-- Mouselook control wrappers
+local function StartSteer()
+    if not IsMouselooking() then
+        MouselookStart()
+        addonStartedMouselook = true
+    end
+end
+
+local function StopSteer()
+    if addonStartedMouselook then
+        if IsMouselooking() then
+            MouselookStop()
+        end
+        addonStartedMouselook = false
+    end
+end
+
+-- Camera orbit wrappers (orbits camera around character without changing facing)
+local function StopCameraOrbit()
+    if activeYawDir == 1 then
+        MoveViewRightStop()
+    elseif activeYawDir == -1 then
+        MoveViewLeftStop()
+    end
+    if activePitchDir == 1 then
+        MoveViewUpStop()
+    elseif activePitchDir == -1 then
+        MoveViewDownStop()
+    end
+    activeYawDir = 0
+    activePitchDir = 0
+    lastCursorX = nil
+    lastCursorY = nil
+end
+
+local function UpdateCameraOrbit(elapsed)
+    -- Don't fight mouselook steering or text input
+    if IsMouselooking() or IsInputBlocked() then
+        StopCameraOrbit()
+        return
+    end
+
+    local cx, cy = GetCursorPosition()
+    if not lastCursorX or not lastCursorY then
+        lastCursorX, lastCursorY = cx, cy
+        return
+    end
+
+    local scale = (UIParent and UIParent:GetEffectiveScale()) or 1
+    local dx = (cx - lastCursorX) / scale
+    local dy = (cy - lastCursorY) / scale
+    lastCursorX, lastCursorY = cx, cy
+
+    local dt = math.max(elapsed or 0.016, 0.004)
+    local degPerUnit = BASE_DEGREES_PER_UI_UNIT * (db and db.camSpeed or 1.0)
+
+    -- Horizontal yaw (MoveViewLeft orbits camera counter-clockwise so view pans right, matching mouse drag)
+    local hdx = (db and db.camInvertX) and -dx or dx
+
+    if hdx > 0.05 then
+        local yawMoveSpeed = tonumber(GetCVar and GetCVar("cameraYawMoveSpeed")) or 180
+        local speed = math.min((hdx * degPerUnit) / (dt * yawMoveSpeed), MAX_VIEW_SPEED)
+        if activeYawDir == 1 then
+            MoveViewRightStop()
+        end
+        MoveViewLeftStart(speed)
+        activeYawDir = -1
+    elseif hdx < -0.05 then
+        local yawMoveSpeed = tonumber(GetCVar and GetCVar("cameraYawMoveSpeed")) or 180
+        local speed = math.min((-hdx * degPerUnit) / (dt * yawMoveSpeed), MAX_VIEW_SPEED)
+        if activeYawDir == -1 then
+            MoveViewLeftStop()
+        end
+        MoveViewRightStart(speed)
+        activeYawDir = 1
+    elseif activeYawDir ~= 0 then
+        if activeYawDir == 1 then
+            MoveViewRightStop()
+        else
+            MoveViewLeftStop()
+        end
+        activeYawDir = 0
+    end
+
+    -- Vertical pitch (respect WoW's mouseInvertPitch CVar plus optional /ts caminvert y)
+    local invertPitch = (GetCVarBool and GetCVarBool("mouseInvertPitch")) or false
+    if db and db.camInvertY then
+        invertPitch = not invertPitch
+    end
+    local pdy = invertPitch and -dy or dy
+
+    if pdy > 0.05 then
+        local pitchMoveSpeed = tonumber(GetCVar and GetCVar("cameraPitchMoveSpeed")) or 90
+        local speed = math.min((pdy * degPerUnit) / (dt * pitchMoveSpeed), MAX_VIEW_SPEED)
+        if activePitchDir == -1 then
+            MoveViewDownStop()
+        end
+        MoveViewUpStart(speed)
+        activePitchDir = 1
+    elseif pdy < -0.05 then
+        local pitchMoveSpeed = tonumber(GetCVar and GetCVar("cameraPitchMoveSpeed")) or 90
+        local speed = math.min((-pdy * degPerUnit) / (dt * pitchMoveSpeed), MAX_VIEW_SPEED)
+        if activePitchDir == 1 then
+            MoveViewUpStop()
+        end
+        MoveViewDownStart(speed)
+        activePitchDir = -1
+    elseif activePitchDir ~= 0 then
+        if activePitchDir == 1 then
+            MoveViewUpStop()
+        else
+            MoveViewDownStop()
+        end
+        activePitchDir = 0
+    end
+end
+
+-- Event & update frame
+local frame = CreateFrame("Frame", "TrackpadSteerFrame")
+
+local function RefreshUpdateScript()
+    if holdModifierActive or toggleActive or cameraModifierActive or cameraBindingActive then
+        frame:SetScript("OnUpdate", frame.OnUpdateHandler)
+    else
+        frame:SetScript("OnUpdate", nil)
+        elapsedSinceCheck = 0
+    end
+end
+
+-- Reconcile desired steering + camera orbit states
+local function SyncSteering()
+    if not db or not db.enabled then
+        toggleActive = false
+        togglePaused = false
+        holdModifierActive = false
+        holdBindingActive = false
+        cameraModifierActive = false
+        cameraBindingActive = false
+        StopSteer()
+        StopCameraOrbit()
+        UpdateIndicator()
+        RefreshUpdateScript()
+        return
+    end
+
+    local holdActive = holdModifierActive or holdBindingActive
+    local cameraActive = cameraModifierActive or cameraBindingActive
+    local effectiveToggle = false
+
+    if toggleActive then
+        if db.autoPause and ShouldSuspendToggle() then
+            togglePaused = true
+            effectiveToggle = false
+        else
+            togglePaused = false
+            effectiveToggle = true
+        end
+    else
+        togglePaused = false
+    end
+
+    local shouldSteer = holdActive or effectiveToggle
+
+    if shouldSteer then
+        StopCameraOrbit()
+        if not IsInputBlocked() then
+            StartSteer()
+        end
+    else
+        StopSteer()
+        if cameraActive and not IsInputBlocked() then
+            if not lastCursorX then
+                lastCursorX, lastCursorY = GetCursorPosition()
+            end
+        else
+            StopCameraOrbit()
+        end
+    end
+
+    UpdateIndicator()
+    RefreshUpdateScript()
+end
+
+local function CheckModifierHeld(keyName)
+    local cfg = keyName and MODIFIER_CONFIG[keyName]
+    if not cfg then
+        return false
+    end
+    for modKey in pairs(cfg.matches) do
+        if heldModifiers[modKey] then
+            return true
+        end
+    end
+    return false
+end
+
+-- Frame update handler (only attached while steering, toggled, or orbiting camera)
+function frame:OnUpdateHandler(elapsed)
+    -- Drive camera orbit smoothly every frame while camera key is held
+    if cameraModifierActive or cameraBindingActive then
+        UpdateCameraOrbit(elapsed)
+    end
+
+    elapsedSinceCheck = elapsedSinceCheck + elapsed
+    if elapsedSinceCheck < UPDATE_INTERVAL then
+        return
+    end
+    elapsedSinceCheck = 0
+
+    -- Recover cleanly if the OS swallowed a modifier key-up (e.g., Cmd+Tab)
+    local modifierChanged = false
+    if holdModifierActive and db then
+        local cfg = MODIFIER_CONFIG[db.holdKey]
+        if cfg and cfg.isDown and not cfg.isDown() then
+            holdModifierActive = false
+            modifierChanged = true
+        end
+    end
+    if cameraModifierActive and db then
+        local cfg = MODIFIER_CONFIG[db.cameraKey]
+        if cfg and cfg.isDown and not cfg.isDown() then
+            cameraModifierActive = false
+            modifierChanged = true
+        end
+    end
+    if modifierChanged then
+        wipe(heldModifiers)
+        SyncSteering()
+        return
+    end
+
+    -- Keep toggle mode synced with UI panels / chat / bags
+    if toggleActive then
+        local shouldPause = db and db.autoPause and ShouldSuspendToggle()
+        if shouldPause ~= togglePaused then
+            SyncSteering()
+        elseif not shouldPause and not IsMouselooking() and not IsInputBlocked() then
+            -- Re-engage steering if mouselook dropped while toggle is active
+            StartSteer()
+        end
+    end
+end
+
+-- Global functions called by Bindings.xml and macros
+function TrackpadSteer_OnHoldBinding(keystate)
+    if not db or not db.enabled then
+        return
+    end
+    if keystate == "down" then
+        if IsInputBlocked() then
+            return
+        end
+        holdBindingActive = true
+    else
+        holdBindingActive = false
+    end
+    SyncSteering()
+end
+
+function TrackpadSteer_OnCameraBinding(keystate)
+    if not db or not db.enabled then
+        return
+    end
+    if keystate == "down" then
+        if IsInputBlocked() then
+            return
+        end
+        cameraBindingActive = true
+    else
+        cameraBindingActive = false
+    end
+    SyncSteering()
+end
+
+function TrackpadSteer_Toggle()
+    if not db or not db.enabled then
+        Print("Addon is currently disabled. Use |cffffff00/ts enable|r to re-enable.")
+        return
+    end
+    toggleActive = not toggleActive
+    SyncSteering()
+    if toggleActive then
+        Print("Toggle steering |cff4fd1c5ON|r.")
+    else
+        Print("Toggle steering |cffff6b6bOFF|r.")
+    end
+end
+
+-- Override binding frame (session-only, never overwrites saved WoW keybindings)
+local overrideFrame = CreateFrame("Frame", "TrackpadSteerBindingFrame")
+
+-- Ensure pressing Jump (e.g. Space) and Move Backward (e.g. Ctrl+S) still work while
+-- holding the steering or camera modifier instead of triggering default WoW UI toggles.
+local function UpdateMovementOverrides()
+    if InCombatLockdown and InCombatLockdown() then
+        pendingBindingUpdate = true
+        return
+    end
+
+    pendingBindingUpdate = false
+
+    local desired = {}
+    if db and db.enabled then
+        local prefixes = {}
+        local holdCfg = MODIFIER_CONFIG[db.holdKey]
+        if holdCfg and holdCfg.bindingPrefix then
+            prefixes[holdCfg.bindingPrefix] = true
+        end
+        local camCfg = MODIFIER_CONFIG[db.cameraKey]
+        if camCfg and camCfg.bindingPrefix then
+            prefixes[camCfg.bindingPrefix] = true
+        end
+
+        if db.allowJump then
+            local j1, j2 = GetBindingKey("JUMP")
+            for prefix in pairs(prefixes) do
+                if j1 and not j1:find("-", 1, true) then
+                    desired[prefix .. "-" .. j1] = "JUMP"
+                end
+                if j2 and not j2:find("-", 1, true) then
+                    desired[prefix .. "-" .. j2] = "JUMP"
+                end
+            end
+        end
+
+        -- Prevent Ctrl+S (default TOGGLESOUND) from muting audio while orbiting camera and walking backward
+        if prefixes["CTRL"] then
+            local b1, b2 = GetBindingKey("MOVEBACKWARD")
+            if b1 and not b1:find("-", 1, true) then
+                local ctrlBack = "CTRL-" .. b1
+                if GetBindingAction(ctrlBack) == "TOGGLESOUND" then
+                    desired[ctrlBack] = "MOVEBACKWARD"
+                end
+            end
+            if b2 and not b2:find("-", 1, true) then
+                local ctrlBack = "CTRL-" .. b2
+                if GetBindingAction(ctrlBack) == "TOGGLESOUND" then
+                    desired[ctrlBack] = "MOVEBACKWARD"
+                end
+            end
+        end
+    end
+
+    local keys = {}
+    for k in pairs(desired) do
+        keys[#keys + 1] = k
+    end
+    table.sort(keys)
+
+    local parts = {}
+    for i = 1, #keys do
+        local k = keys[i]
+        parts[i] = k .. "=" .. desired[k]
+    end
+    local signature = table.concat(parts, ";")
+    if signature == appliedOverrideSignature then
+        return
+    end
+
+    appliedOverrideSignature = signature
+    ClearOverrideBindings(overrideFrame)
+    for i = 1, #keys do
+        local k = keys[i]
+        SetOverrideBinding(overrideFrame, true, k, desired[k])
+    end
+end
+
+-- Event handlers
+frame:RegisterEvent("ADDON_LOADED")
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("UPDATE_BINDINGS")
+frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+frame:RegisterEvent("MODIFIER_STATE_CHANGED")
+frame:RegisterEvent("PLAYER_LEAVING_WORLD")
+frame:RegisterEvent("CINEMATIC_START")
+
+frame:SetScript("OnEvent", function(_, event, arg1, arg2)
+    if event == "ADDON_LOADED" then
+        if arg1 ~= ADDON_NAME then
+            return
+        end
+
+        if type(TrackpadSteerDB) ~= "table" then
+            TrackpadSteerDB = {}
+        end
+        if TrackpadSteerDB.camInvert ~= nil and TrackpadSteerDB.camInvertY == nil then
+            TrackpadSteerDB.camInvertY = TrackpadSteerDB.camInvert
+        end
+        TrackpadSteerDB.camInvert = nil
+        for k, v in pairs(DEFAULTS) do
+            if TrackpadSteerDB[k] == nil then
+                TrackpadSteerDB[k] = v
+            end
+        end
+        if not MODIFIER_CONFIG[TrackpadSteerDB.holdKey] then
+            TrackpadSteerDB.holdKey = DEFAULTS.holdKey
+        end
+        if not MODIFIER_CONFIG[TrackpadSteerDB.cameraKey] then
+            TrackpadSteerDB.cameraKey = DEFAULTS.cameraKey
+        end
+        if type(TrackpadSteerDB.camSpeed) ~= "number" or TrackpadSteerDB.camSpeed <= 0 then
+            TrackpadSteerDB.camSpeed = DEFAULTS.camSpeed
+        end
+        db = TrackpadSteerDB
+
+        UpdateMovementOverrides()
+
+        local holdCfg = MODIFIER_CONFIG[db.holdKey]
+        local camCfg = MODIFIER_CONFIG[db.cameraKey]
+        Print("Loaded. Hold |cffffff00" .. holdCfg.label .. "|r to steer, |cffffff00" .. camCfg.label .. "|r to move camera. Type |cffffff00/ts|r for options.")
+        return
+    end
+
+    if event == "PLAYER_LOGIN" or event == "UPDATE_BINDINGS" then
+        UpdateMovementOverrides()
+        return
+    end
+
+    if event == "PLAYER_REGEN_ENABLED" then
+        if pendingBindingUpdate then
+            UpdateMovementOverrides()
+        end
+        return
+    end
+
+    if event == "MODIFIER_STATE_CHANGED" then
+        if not db or not db.enabled then
+            return
+        end
+        local key, down = arg1, arg2
+        if down == 1 then
+            heldModifiers[key] = true
+        else
+            heldModifiers[key] = nil
+        end
+
+        local changed = false
+        local holdCfg = MODIFIER_CONFIG[db.holdKey]
+        if holdCfg and holdCfg.matches[key] then
+            if not (down == 1 and IsInputBlocked()) then
+                holdModifierActive = CheckModifierHeld(db.holdKey)
+                changed = true
+            end
+        end
+
+        local camCfg = MODIFIER_CONFIG[db.cameraKey]
+        if camCfg and camCfg.matches[key] then
+            if not (down == 1 and IsInputBlocked()) then
+                cameraModifierActive = CheckModifierHeld(db.cameraKey)
+                changed = true
+            end
+        end
+
+        if changed then
+            SyncSteering()
+        end
+        return
+    end
+
+    if event == "PLAYER_LEAVING_WORLD" or event == "CINEMATIC_START" then
+        wipe(heldModifiers)
+        holdModifierActive = false
+        holdBindingActive = false
+        cameraModifierActive = false
+        cameraBindingActive = false
+        toggleActive = false
+        togglePaused = false
+        StopSteer()
+        StopCameraOrbit()
+        UpdateIndicator()
+        RefreshUpdateScript()
+    end
+end)
+
+-- Slash commands: /ts or /trackpadsteer
+local function PrintStatus()
+    local holdCfg = MODIFIER_CONFIG[db.holdKey]
+    local camCfg = MODIFIER_CONFIG[db.cameraKey]
+    Print("Status: " .. (db.enabled and "|cff4fd1c5Enabled|r" or "|cffff6b6bDisabled|r"))
+    Print("  Steer hold modifier: |cffffff00" .. db.holdKey .. "|r (" .. holdCfg.label .. ")")
+    Print("  Camera hold modifier: |cffffff00" .. db.cameraKey .. "|r (" .. camCfg.label .. ")")
+    Print(string.format(
+        "  Camera speed: |cffffff00%.2f|r (invert X: %s, invert Y: %s)",
+        db.camSpeed,
+        db.camInvertX and "ON" or "OFF",
+        db.camInvertY and "ON" or "OFF"
+    ))
+    Print("  Jump while holding: " .. (db.allowJump and "|cff4fd1c5ON|r" or "OFF"))
+    Print("  Toggle mode: " .. (toggleActive and "|cff4fd1c5ON|r" or "OFF"))
+    Print("  Auto-pause in menus/bags/chat: " .. (db.autoPause and "|cff4fd1c5ON|r" or "OFF"))
+    Print("  Toggle indicator: " .. (db.showIndicator and "|cff4fd1c5ON|r" or "OFF"))
+end
+
+local function PrintHelp()
+    Print("Commands:")
+    Print("  |cffffff00/ts toggle|r - Toggle steering on/off")
+    Print("  |cffffff00/ts key <key>|r - Set steer hold modifier: shift, lshift, rshift, alt, lalt, ralt, ctrl, lctrl, rctrl, none")
+    Print("  |cffffff00/ts camkey <key>|r - Set camera orbit hold modifier (same key options)")
+    Print("  |cffffff00/ts camspeed <0.2-5.0>|r - Adjust camera orbit sensitivity (default: 1.0)")
+    Print("  |cffffff00/ts caminvert [x|y]|r - Invert camera left/right (x) or up/down (y)")
+    Print("  |cffffff00/ts jump|r - Toggle allowing Jump while holding modifiers")
+    Print("  |cffffff00/ts autopause|r - Toggle auto-pause when menus/bags/chat open")
+    Print("  |cffffff00/ts indicator|r - Toggle the on-screen status pill for Toggle Mode")
+    Print("  |cffffff00/ts enable|r / |cffffff00/ts disable|r - Enable or disable the addon")
+    Print("  |cffffff00/ts status|r - Show current settings")
+    Print("  Tip: You can also bind any regular key under |cffffff00Options -> Keybindings -> AddOns -> TrackpadSteer|r.")
+end
+
+SLASH_TRACKPADSTEER1 = "/ts"
+SLASH_TRACKPADSTEER2 = "/trackpadsteer"
+
+SlashCmdList["TRACKPADSTEER"] = function(rawInput)
+    if not db then
+        return
+    end
+
+    local input = (rawInput or ""):match("^%s*(.-)%s*$")
+    local cmd, arg = input:match("^(%S+)%s*(.-)$")
+    cmd = cmd and cmd:lower() or ""
+    arg = arg and arg:upper() or ""
+
+    if cmd == "" or cmd == "help" then
+        PrintStatus()
+        PrintHelp()
+    elseif cmd == "status" then
+        PrintStatus()
+    elseif cmd == "toggle" then
+        TrackpadSteer_Toggle()
+    elseif cmd == "key" then
+        if arg == "" or not MODIFIER_CONFIG[arg] then
+            Print("Unknown key. Valid options: |cffffff00shift, lshift, rshift, alt, lalt, ralt, ctrl, lctrl, rctrl, none|r")
+            return
+        end
+        wipe(heldModifiers)
+        holdModifierActive = false
+        db.holdKey = arg
+        SyncSteering()
+        UpdateMovementOverrides()
+        Print("Steer hold modifier set to |cffffff00" .. arg .. "|r (" .. MODIFIER_CONFIG[arg].label .. ").")
+        if arg ~= "NONE" and arg == db.cameraKey then
+            Print("|cffffc857Note:|r Camera modifier is also set to " .. arg .. ". Use |cffffff00/ts camkey|r to choose a different key.")
+        end
+    elseif cmd == "camkey" then
+        if arg == "" or not MODIFIER_CONFIG[arg] then
+            Print("Unknown key. Valid options: |cffffff00shift, lshift, rshift, alt, lalt, ralt, ctrl, lctrl, rctrl, none|r")
+            return
+        end
+        wipe(heldModifiers)
+        cameraModifierActive = false
+        db.cameraKey = arg
+        SyncSteering()
+        UpdateMovementOverrides()
+        Print("Camera hold modifier set to |cffffff00" .. arg .. "|r (" .. MODIFIER_CONFIG[arg].label .. ").")
+        if arg ~= "NONE" and arg == db.holdKey then
+            Print("|cffffc857Note:|r Steer modifier is also set to " .. arg .. ". Use |cffffff00/ts key|r to choose a different key.")
+        end
+    elseif cmd == "camspeed" then
+        local num = tonumber(arg)
+        if not num or num < 0.2 or num > 5.0 then
+            Print("Usage: |cffffff00/ts camspeed <0.2 - 5.0>|r (current: " .. string.format("%.2f", db.camSpeed) .. ")")
+            return
+        end
+        db.camSpeed = num
+        Print("Camera orbit speed set to |cffffff00" .. string.format("%.2f", db.camSpeed) .. "|r.")
+    elseif cmd == "caminvert" then
+        if arg == "" or arg == "X" or arg == "H" or arg == "LR" then
+            db.camInvertX = not db.camInvertX
+            Print("Camera horizontal (left/right) invert: " .. (db.camInvertX and "|cff4fd1c5ON|r" or "OFF"))
+        elseif arg == "Y" or arg == "V" or arg == "UD" then
+            db.camInvertY = not db.camInvertY
+            Print("Camera vertical (up/down) invert: " .. (db.camInvertY and "|cff4fd1c5ON|r" or "OFF"))
+        else
+            Print("Usage: |cffffff00/ts caminvert x|r (left/right) or |cffffff00/ts caminvert y|r (up/down)")
+        end
+    elseif cmd == "jump" then
+        db.allowJump = not db.allowJump
+        UpdateMovementOverrides()
+        Print("Jump while holding modifiers: " .. (db.allowJump and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
+    elseif cmd == "autopause" then
+        db.autoPause = not db.autoPause
+        SyncSteering()
+        Print("Auto-pause in menus/bags/chat: " .. (db.autoPause and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
+    elseif cmd == "indicator" then
+        db.showIndicator = not db.showIndicator
+        UpdateIndicator()
+        Print("Toggle indicator: " .. (db.showIndicator and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
+    elseif cmd == "enable" then
+        db.enabled = true
+        SyncSteering()
+        UpdateMovementOverrides()
+        Print("|cff4fd1c5Enabled.|r")
+    elseif cmd == "disable" then
+        db.enabled = false
+        SyncSteering()
+        UpdateMovementOverrides()
+        Print("|cffff6b6bDisabled.|r")
+    else
+        Print("Unknown command '" .. cmd .. "'. Type |cffffff00/ts help|r for usage.")
+    end
+end

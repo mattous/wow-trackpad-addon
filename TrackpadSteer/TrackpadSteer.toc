@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: TrackpadSteer
+## Notes: Hold a key or toggle steering to turn your character smoothly with a laptop trackpad.
+## Author: Matt Hardy
+## Version: 0.1.0
+## SavedVariables: TrackpadSteerDB
+
+TrackpadSteer.lua

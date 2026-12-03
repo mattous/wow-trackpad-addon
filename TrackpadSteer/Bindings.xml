@@ -1,0 +1,11 @@
+<Bindings>
+    <Binding name="TRACKPADSTEER_HOLD" header="TRACKPADSTEER" category="ADDONS" runOnUp="true">
+        TrackpadSteer_OnHoldBinding(keystate)
+    </Binding>
+    <Binding name="TRACKPADSTEER_TOGGLE" category="ADDONS">
+        TrackpadSteer_Toggle()
+    </Binding>
+    <Binding name="TRACKPADSTEER_CAMERA_HOLD" category="ADDONS" runOnUp="true">
+        TrackpadSteer_OnCameraBinding(keystate)
+    </Binding>
+</Bindings>
