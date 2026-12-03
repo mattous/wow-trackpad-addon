@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Added
 - **Steer Drag Threshold (default: `6 px`):** Modifier-hold steering now waits for slight trackpad movement (and ignores movement while a mouse button is held) before locking the cursor, so **`Shift+Right-Click` auto-looting corpses** and `Shift+keybinds` work naturally. Configurable via **Options → AddOns → TrackpadSteer → Steer Drag Threshold** or `/ts threshold <0-20>` (`0` for instant).
 - **Flip Camera 180° (default: `Option / Alt`, with Tap or Hold modes):** Supports two modes via **Options → AddOns → TrackpadSteer → Flip Camera 180° Mode** or `/ts flipmode [tap|hold]`:
@@ -35,5 +37,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **OS Key-Up Recovery:** Automatically detects and recovers from missed modifier key-up events (such as `Cmd+Tab` on macOS).
 - **CI & Automated Releases:** GitHub Actions pipeline with Luacheck linting, XML/`.toc` validation, Lua 5.1 unit tests with a WoW API mock, and automated release zip packaging on version tags.
 
-[Unreleased]: https://github.com/mattous/wow-trackpad-addon/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mattous/wow-trackpad-addon/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mattous/wow-trackpad-addon/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mattous/wow-trackpad-addon/releases/tag/v0.1.0
