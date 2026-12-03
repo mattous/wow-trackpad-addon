@@ -7,12 +7,14 @@ BINDING_HEADER_TRACKPADSTEER = "TrackpadSteer"
 BINDING_NAME_TRACKPADSTEER_HOLD = "Hold to Steer"
 BINDING_NAME_TRACKPADSTEER_TOGGLE = "Toggle Steering"
 BINDING_NAME_TRACKPADSTEER_CAMERA_HOLD = "Hold to Move Camera"
+BINDING_NAME_TRACKPADSTEER_FLIP_CAMERA = "Flip Camera 180°"
 
 -- Default saved configuration
 local DEFAULTS = {
     enabled = true,
     holdKey = "SHIFT",     -- SHIFT, LSHIFT, RSHIFT, ALT, LALT, RALT, CTRL, LCTRL, RCTRL, NONE
     cameraKey = "CTRL",    -- Modifier key for orbiting the camera without turning your character
+    flipKey = "ALT",       -- Modifier key to instantly flip the camera 180 degrees
     camSpeed = 1.0,        -- Sensitivity multiplier for camera orbit (0.2 - 5.0)
     camInvertX = false,    -- Invert horizontal (left/right) camera orbit
     camInvertY = false,    -- Invert vertical (up/down) camera orbit
@@ -99,6 +101,7 @@ local SETTING_VARS = {
     enabled = "TRACKPADSTEER_ENABLED",
     holdKey = "TRACKPADSTEER_HOLD_KEY",
     cameraKey = "TRACKPADSTEER_CAMERA_KEY",
+    flipKey = "TRACKPADSTEER_FLIP_KEY",
     camSpeed = "TRACKPADSTEER_CAM_SPEED",
     camInvertX = "TRACKPADSTEER_CAM_INVERT_X",
     camInvertY = "TRACKPADSTEER_CAM_INVERT_Y",
@@ -573,6 +576,18 @@ function TrackpadSteer_Toggle()
     end
 end
 
+function TrackpadSteer_FlipCamera()
+    if not db or not db.enabled then
+        return
+    end
+    if IsInputBlocked() then
+        return
+    end
+    if FlipCameraYaw then
+        FlipCameraYaw(180)
+    end
+end
+
 -- Override binding frame (session-only, never overwrites saved WoW keybindings)
 local overrideFrame = CreateFrame("Frame", "TrackpadSteerBindingFrame")
 
@@ -770,6 +785,15 @@ local function InitSettingsPanel()
         end
     )
 
+    addModifierDropdown(
+        "flipKey",
+        "Flip Camera 180° Modifier",
+        "Tap this modifier key to instantly flip the camera 180 degrees behind your character.",
+        function()
+            wipe(heldModifiers)
+        end
+    )
+
     local speedSetting = Settings.RegisterProxySetting(
         category,
         SETTING_VARS.camSpeed,
@@ -905,6 +929,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         if not MODIFIER_CONFIG[TrackpadSteerDB.cameraKey] then
             TrackpadSteerDB.cameraKey = DEFAULTS.cameraKey
         end
+        if not MODIFIER_CONFIG[TrackpadSteerDB.flipKey] then
+            TrackpadSteerDB.flipKey = DEFAULTS.flipKey
+        end
         if type(TrackpadSteerDB.camSpeed) ~= "number" or TrackpadSteerDB.camSpeed <= 0 then
             TrackpadSteerDB.camSpeed = DEFAULTS.camSpeed
         end
@@ -945,7 +972,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
 
         local changed = false
-        local uiBlockedOnDown = (down == 1) and (IsInputBlocked() or (db.ignoreOverUI and IsCursorOverUI()))
+        local uiBlockedOnDown = (down == 1) and (IsInputBlocked() or (db.ignoreOverUI and not IsMouselooking() and IsCursorOverUI()))
 
         local holdCfg = MODIFIER_CONFIG[db.holdKey]
         if holdCfg and holdCfg.matches[key] then
@@ -960,6 +987,20 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
             if not uiBlockedOnDown then
                 cameraModifierActive = CheckModifierHeld(db.cameraKey)
                 changed = true
+            end
+        end
+
+        local flipCfg = MODIFIER_CONFIG[db.flipKey]
+        if flipCfg and flipCfg.matches[key] and down == 1 and not uiBlockedOnDown then
+            local otherHeld = false
+            for modKey in pairs(flipCfg.matches) do
+                if modKey ~= key and heldModifiers[modKey] then
+                    otherHeld = true
+                    break
+                end
+            end
+            if not otherHeld then
+                TrackpadSteer_FlipCamera()
             end
         end
 
@@ -988,9 +1029,11 @@ end)
 local function PrintStatus()
     local holdCfg = MODIFIER_CONFIG[db.holdKey]
     local camCfg = MODIFIER_CONFIG[db.cameraKey]
+    local flipCfg = MODIFIER_CONFIG[db.flipKey]
     Print("Status: " .. (db.enabled and "|cff4fd1c5Enabled|r" or "|cffff6b6bDisabled|r"))
     Print("  Steer hold modifier: |cffffff00" .. db.holdKey .. "|r (" .. holdCfg.label .. ")")
     Print("  Camera hold modifier: |cffffff00" .. db.cameraKey .. "|r (" .. camCfg.label .. ")")
+    Print("  Flip camera 180° modifier: |cffffff00" .. db.flipKey .. "|r (" .. flipCfg.label .. ")")
     Print(string.format(
         "  Camera speed: |cffffff00%.2f|r (invert X: %s, invert Y: %s)",
         db.camSpeed,
@@ -1012,6 +1055,8 @@ local function PrintHelp()
     Print("  |cffffff00/ts toggle|r - Toggle steering on/off")
     Print("  |cffffff00/ts key <key>|r - Set steer hold modifier: shift, lshift, rshift, alt, lalt, ralt, ctrl, lctrl, rctrl, none")
     Print("  |cffffff00/ts camkey <key>|r - Set camera orbit hold modifier (same key options)")
+    Print("  |cffffff00/ts flipkey <key>|r - Set 180° camera flip modifier (same key options)")
+    Print("  |cffffff00/ts flip|r - Flip the camera 180° immediately")
     Print("  |cffffff00/ts camspeed <0.2-5.0>|r - Adjust camera orbit sensitivity (default: 1.0)")
     Print("  |cffffff00/ts caminvert [x|y]|r - Invert camera left/right (x) or up/down (y)")
     Print("  |cffffff00/ts jump|r - Toggle allowing Jump while holding modifiers")
@@ -1076,6 +1121,20 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         Print("Camera hold modifier set to |cffffff00" .. arg .. "|r (" .. MODIFIER_CONFIG[arg].label .. ").")
         if arg ~= "NONE" and arg == db.holdKey then
             Print("|cffffc857Note:|r Steer modifier is also set to " .. arg .. ". Use |cffffff00/ts key|r to choose a different key.")
+        end
+    elseif cmd == "flip" then
+        TrackpadSteer_FlipCamera()
+    elseif cmd == "flipkey" then
+        if arg == "" or not MODIFIER_CONFIG[arg] then
+            Print("Unknown key. Valid options: |cffffff00shift, lshift, rshift, alt, lalt, ralt, ctrl, lctrl, rctrl, none|r")
+            return
+        end
+        wipe(heldModifiers)
+        db.flipKey = arg
+        NotifySettingChanged("flipKey")
+        Print("Flip camera 180° modifier set to |cffffff00" .. arg .. "|r (" .. MODIFIER_CONFIG[arg].label .. ").")
+        if arg ~= "NONE" and (arg == db.holdKey or arg == db.cameraKey) then
+            Print("|cffffc857Note:|r " .. arg .. " is also assigned to another action. Consider choosing a distinct modifier.")
         end
     elseif cmd == "camspeed" then
         local num = tonumber(arg)

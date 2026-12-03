@@ -34,6 +34,7 @@ read_globals = {
     "MoveViewUpStop",
     "MoveViewDownStart",
     "MoveViewDownStop",
+    "FlipCameraYaw",
 
     -- Cursor, focus & CVars
     "GetCursorPosition",
@@ -73,10 +74,12 @@ globals = {
     "TrackpadSteer_OnHoldBinding",
     "TrackpadSteer_OnCameraBinding",
     "TrackpadSteer_Toggle",
+    "TrackpadSteer_FlipCamera",
     "BINDING_HEADER_TRACKPADSTEER",
     "BINDING_NAME_TRACKPADSTEER_HOLD",
     "BINDING_NAME_TRACKPADSTEER_TOGGLE",
     "BINDING_NAME_TRACKPADSTEER_CAMERA_HOLD",
+    "BINDING_NAME_TRACKPADSTEER_FLIP_CAMERA",
     "SLASH_TRACKPADSTEER1",
     "SLASH_TRACKPADSTEER2",
 }
@@ -112,6 +115,7 @@ files["tests/*"] = {
         "MoveViewUpStop",
         "MoveViewDownStart",
         "MoveViewDownStop",
+        "FlipCameraYaw",
         "GetCursorPosition",
         "GetCursorInfo",
         "GetCurrentKeyBoardFocus",

@@ -8,4 +8,7 @@
     <Binding name="TRACKPADSTEER_CAMERA_HOLD" category="ADDONS" runOnUp="true">
         TrackpadSteer_OnCameraBinding(keystate)
     </Binding>
+    <Binding name="TRACKPADSTEER_FLIP_CAMERA" category="ADDONS">
+        TrackpadSteer_FlipCamera()
+    </Binding>
 </Bindings>

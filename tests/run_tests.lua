@@ -44,6 +44,7 @@ test("Initializes defaults and movement overrides on load", function()
 
     assertEq(TrackpadSteerDB.holdKey, "SHIFT")
     assertEq(TrackpadSteerDB.cameraKey, "CTRL")
+    assertEq(TrackpadSteerDB.flipKey, "ALT")
     assertEq(TrackpadSteerDB.camSpeed, 1.0)
     assertEq(TrackpadSteerDB.camInvertX, false)
     assertEq(TrackpadSteerDB.camInvertY, false)
@@ -343,7 +344,7 @@ test("Native Options panel registers all controls, applies changes, and syncs wi
 
     assertEq(#env.settings.registeredCategories, 1, "Should register TrackpadSteer settings category")
     assertEq(env.settings.registeredCategories[1].name, "TrackpadSteer")
-    assertEq(#env.settings.controls, 12, "Should register all 12 option controls")
+    assertEq(#env.settings.controls, 13, "Should register all 13 option controls")
 
     -- Dropdown options should list all 10 modifier keys
     local holdCtrl
@@ -401,6 +402,59 @@ test("Startup chat message can be disabled via setting and /ts startup", functio
     env.slash("startup")
     assertEq(TrackpadSteerDB.showStartupMessage, true)
     assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_STARTUP_MSG")
+end)
+
+test("Alt flips camera 180 degrees while respecting chat, UI hover, and active steering", function()
+    local env = MockWoW.create()
+    env.loadAddon()
+
+    -- Tapping LALT flips camera 180 once; holding LALT + pressing RALT does not double-flip
+    env.pressModifier("LALT")
+    assertEq(#env.cameraFlips, 1, "Pressing LALT should flip camera once")
+    assertEq(env.cameraFlips[1], 180)
+    env.pressModifier("RALT")
+    assertEq(#env.cameraFlips, 1, "Pressing RALT while LALT is held should not double-flip")
+    env.releaseModifier("RALT")
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 1, "Releasing Alt should not flip camera back")
+
+    -- Typing in chat blocks Alt flip (e.g. macOS Option+3 for pound sign)
+    env.keyboardFocus = env.makeMockFrame("ChatFrame1EditBox", UIParent)
+    env.pressModifier("LALT")
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 1, "Alt should not flip camera while typing in chat")
+    env.keyboardFocus = nil
+
+    -- Hovering UI blocks Alt flip so Alt-click works normally
+    local chatFrame = env.makeMockFrame("ChatFrame1", UIParent)
+    env.mouseFoci = { chatFrame, WorldFrame }
+    env.pressModifier("LALT")
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 1, "Alt should not flip camera when hovering ChatFrame1")
+
+    -- While actively mouselooking (Shift held), Alt STILL flips even if hidden cursor was over UI
+    env.mouseFoci = { WorldFrame }
+    env.pressModifier("LSHIFT")
+    assertTrue(env.mouselooking)
+    env.mouseFoci = { chatFrame, WorldFrame }
+    env.pressModifier("LALT")
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 2, "Alt should still flip camera while actively steering")
+    env.releaseModifier("LSHIFT")
+    env.mouseFoci = { WorldFrame }
+
+    -- /ts flip and TrackpadSteer_FlipCamera() trigger flip; /ts flipkey none disables modifier flip
+    env.slash("flip")
+    assertEq(#env.cameraFlips, 3)
+    TrackpadSteer_FlipCamera()
+    assertEq(#env.cameraFlips, 4)
+
+    env.slash("flipkey none")
+    assertEq(TrackpadSteerDB.flipKey, "NONE")
+    assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_FLIP_KEY")
+    env.pressModifier("LALT")
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 4, "Alt should not flip when flipKey is NONE")
 end)
 
 io.write(string.format("\nResults: %d passed, %d failed\n", passed, failed))

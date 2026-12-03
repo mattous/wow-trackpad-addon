@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Flip Camera 180° (default: `Option / Alt`):** Tap `Option`/`Alt` (configurable via `/ts flipkey`, Options dropdown, or the **Flip Camera 180°** keybind; also `/ts flip`) to instantly flip the camera 180° via `FlipCameraYaw(180)`. Respects chat input and UI hover while remaining usable during active steering.
 - Custom Warcraft-style addon icon (`Media/Icon.tga`, `## IconTexture:` in `TrackpadSteer.toc`) for the in-game AddOn List.
 - Native Blizzard Options panel under **Options → AddOns → TrackpadSteer** (and `/ts options` / `/ts config` shortcut) for configuring all settings with zero idle CPU overhead.
 - Optional **Block Default Modifier Shortcuts** setting (`/ts traps` and Options checkbox, off by default) that redirects default WoW shortcuts (`Ctrl+S` mute sound, `Ctrl+M` toggle music, `Ctrl+R` FPS toggle, `Shift+M` zone minimap, and `Alt+Z` hide UI) to their base key action while holding active steer/camera modifiers, without overwriting custom keybinds.

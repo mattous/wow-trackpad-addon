@@ -141,6 +141,7 @@ function MockWoW.create(opts)
             down = nil,
         },
         viewEvents = {},
+        cameraFlips = {},
         settings = {
             categories = {},
             registeredCategories = {},
@@ -253,6 +254,10 @@ function MockWoW.create(opts)
     function MoveViewDownStop()
         env.viewState.down = nil
         env.viewEvents[#env.viewEvents + 1] = { "DOWN_STOP" }
+    end
+
+    function FlipCameraYaw(angle)
+        env.cameraFlips[#env.cameraFlips + 1] = angle
     end
 
     function GetCursorPosition()
