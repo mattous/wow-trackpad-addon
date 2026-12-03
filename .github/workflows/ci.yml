@@ -10,12 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Lua 5.1, Luacheck, and libxml2-utils
         run: |
           sudo apt-get update
-          sudo apt-get install -y lua5.1 luacheck libxml2-utils
+          sudo apt-get install -y lua5.1 lua-check libxml2-utils
 
       - name: Lint Lua with Luacheck
         run: luacheck TrackpadSteer tests
