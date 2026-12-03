@@ -17,6 +17,7 @@ local DEFAULTS = {
     camInvertX = false,    -- Invert horizontal (left/right) camera orbit
     camInvertY = false,    -- Invert vertical (up/down) camera orbit
     allowJump = true,      -- Allow jumping while holding steer/camera modifiers
+    guardModifierTraps = true, -- Prevent default WoW shortcuts (Ctrl+S, Ctrl+M, Shift+M, Ctrl+R, Alt+Z) from misfiring
     ignoreOverUI = true,   -- Don't start modifier steer/orbit when cursor is over UI (allows Shift/Ctrl-clicking chat, bags, etc.)
     autoPause = true,      -- Auto-pause toggle steering when menus, bags, map, or chat are open
     showIndicator = true,  -- Show subtle on-screen pill while Toggle Mode is active
@@ -101,9 +102,20 @@ local SETTING_VARS = {
     camInvertX = "TRACKPADSTEER_CAM_INVERT_X",
     camInvertY = "TRACKPADSTEER_CAM_INVERT_Y",
     allowJump = "TRACKPADSTEER_ALLOW_JUMP",
+    guardModifierTraps = "TRACKPADSTEER_GUARD_TRAPS",
     ignoreOverUI = "TRACKPADSTEER_IGNORE_OVER_UI",
     autoPause = "TRACKPADSTEER_AUTO_PAUSE",
     showIndicator = "TRACKPADSTEER_SHOW_INDICATOR",
+}
+
+-- Default Blizzard modifier shortcuts that commonly misfire while holding steering/camera modifiers.
+-- Each guard only applies when its prefix is an active hold modifier AND the combo is still on Blizzard's default.
+local MODIFIER_TRAP_GUARDS = {
+    { prefix = "CTRL",  key = "S", defaultTrap = "TOGGLESOUND",              fallbackAction = "MOVEBACKWARD" },
+    { prefix = "CTRL",  key = "M", defaultTrap = "TOGGLEMUSIC",              fallbackAction = "TOGGLEWORLDMAP" },
+    { prefix = "CTRL",  key = "R", defaultTrap = "TOGGLEFPS",                fallbackAction = "REPLY" },
+    { prefix = "SHIFT", key = "M", defaultTrap = "TOGGLEBATTLEFIELDMINIMAP", fallbackAction = "TOGGLEWORLDMAP" },
+    { prefix = "ALT",   key = "Z", defaultTrap = "TOGGLEUI",                 fallbackAction = "TOGGLESHEATH" },
 }
 
 -- Runtime state
@@ -596,19 +608,21 @@ local function UpdateMovementOverrides()
             end
         end
 
-        -- Prevent Ctrl+S (default TOGGLESOUND) from muting audio while orbiting camera and walking backward
-        if prefixes["CTRL"] then
-            local b1, b2 = GetBindingKey("MOVEBACKWARD")
-            if b1 and not b1:find("-", 1, true) then
-                local ctrlBack = "CTRL-" .. b1
-                if GetBindingAction(ctrlBack) == "TOGGLESOUND" then
-                    desired[ctrlBack] = "MOVEBACKWARD"
-                end
-            end
-            if b2 and not b2:find("-", 1, true) then
-                local ctrlBack = "CTRL-" .. b2
-                if GetBindingAction(ctrlBack) == "TOGGLESOUND" then
-                    desired[ctrlBack] = "MOVEBACKWARD"
+        -- Guard default Blizzard modifier traps (Ctrl+S mute, Ctrl+M music, Ctrl+R FPS, Shift+M zone map, Alt+Z hide UI)
+        if db.guardModifierTraps then
+            for i = 1, #MODIFIER_TRAP_GUARDS do
+                local guard = MODIFIER_TRAP_GUARDS[i]
+                if prefixes[guard.prefix] then
+                    local combo = guard.prefix .. "-" .. guard.key
+                    if GetBindingAction(combo) == guard.defaultTrap then
+                        local baseAction = GetBindingAction(guard.key)
+                        if not baseAction or baseAction == "" then
+                            baseAction = guard.fallbackAction
+                        end
+                        if baseAction and baseAction ~= "" then
+                            desired[combo] = baseAction
+                        end
+                    end
                 end
             end
         end
@@ -806,6 +820,15 @@ local function InitSettingsPanel()
     )
 
     addCheckbox(
+        "guardModifierTraps",
+        "Guard Default Modifier Traps",
+        "Redirects default WoW shortcuts (Ctrl+S mute, Ctrl+M music, Ctrl+R FPS, Shift+M zone map, Alt+Z hide UI) to their base key action while holding active modifiers.",
+        function()
+            UpdateMovementOverrides()
+        end
+    )
+
+    addCheckbox(
         "ignoreOverUI",
         "Preserve UI Shift/Ctrl-Clicks",
         "Skips starting modifier steering or camera orbit when hovering chat, bags, vendors, or other UI panels."
@@ -965,6 +988,7 @@ local function PrintStatus()
         db.camInvertY and "ON" or "OFF"
     ))
     Print("  Jump while holding: " .. (db.allowJump and "|cff4fd1c5ON|r" or "OFF"))
+    Print("  Guard default modifier traps: " .. (db.guardModifierTraps and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Preserve UI Shift/Ctrl-clicks: " .. (db.ignoreOverUI and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Toggle mode: " .. (toggleActive and "|cff4fd1c5ON|r" or "OFF"))
     Print("  Auto-pause in menus/bags/chat: " .. (db.autoPause and "|cff4fd1c5ON|r" or "OFF"))
@@ -980,6 +1004,7 @@ local function PrintHelp()
     Print("  |cffffff00/ts camspeed <0.2-5.0>|r - Adjust camera orbit sensitivity (default: 1.0)")
     Print("  |cffffff00/ts caminvert [x|y]|r - Invert camera left/right (x) or up/down (y)")
     Print("  |cffffff00/ts jump|r - Toggle allowing Jump while holding modifiers")
+    Print("  |cffffff00/ts traps|r - Toggle guarding default modifier traps (Ctrl+S, Ctrl+M, Ctrl+R, Shift+M, Alt+Z)")
     Print("  |cffffff00/ts uicheck|r - Toggle preserving Shift/Ctrl-click when hovering UI (chat, bags, etc.)")
     Print("  |cffffff00/ts autopause|r - Toggle auto-pause when menus/bags/chat open")
     Print("  |cffffff00/ts indicator|r - Toggle the on-screen status pill for Toggle Mode")
@@ -1066,6 +1091,11 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
         UpdateMovementOverrides()
         NotifySettingChanged("allowJump")
         Print("Jump while holding modifiers: " .. (db.allowJump and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
+    elseif cmd == "traps" then
+        db.guardModifierTraps = not db.guardModifierTraps
+        UpdateMovementOverrides()
+        NotifySettingChanged("guardModifierTraps")
+        Print("Guard default modifier traps: " .. (db.guardModifierTraps and "|cff4fd1c5ON|r" or "|cffff6b6bOFF|r"))
     elseif cmd == "uicheck" then
         db.ignoreOverUI = not db.ignoreOverUI
         NotifySettingChanged("ignoreOverUI")

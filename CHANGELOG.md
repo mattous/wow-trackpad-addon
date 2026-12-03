@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - Native Blizzard Options panel under **Options → AddOns → TrackpadSteer** (and `/ts options` / `/ts config` shortcut) for configuring all settings with zero idle CPU overhead.
+- Configurable **Guard Default Modifier Traps** setting (`/ts traps` and Options checkbox) that redirects default WoW shortcuts (`Ctrl+S` mute sound, `Ctrl+M` toggle music, `Ctrl+R` FPS toggle, `Shift+M` zone minimap, and `Alt+Z` hide UI) to their base key action while holding active steer/camera modifiers, without overwriting custom keybinds.
 - MIT `LICENSE` file.
 
 ### Changed
