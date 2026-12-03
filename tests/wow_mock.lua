@@ -98,6 +98,7 @@ function MockWoW.create(opts)
         mouselooking = false,
         mouselookStarts = 0,
         mouselookStops = 0,
+        now = 100.0,
         cursorX = 500,
         cursorY = 500,
         cursorInfo = nil,
@@ -188,6 +189,10 @@ function MockWoW.create(opts)
             tbl[k] = nil
         end
         return tbl
+    end
+
+    function GetTime()
+        return env.now
     end
 
     SlashCmdList = {}
@@ -447,6 +452,7 @@ function MockWoW.create(opts)
     end
 
     function env.tick(elapsed)
+        env.now = env.now + (elapsed or 0)
         for i = 1, #env.allFrames do
             local f = env.allFrames[i]
             if f._scripts.OnUpdate then

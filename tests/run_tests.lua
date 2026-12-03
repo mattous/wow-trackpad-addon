@@ -327,6 +327,17 @@ test("Control camera orbit tracks cursor direction, invert X/Y, and stops cleanl
     assertEq(env.viewState.right, nil)
     assertEq(env.viewState.up, nil)
     assertEq(env.viewState.down, nil)
+
+    -- Holding a mouse button while holding Ctrl pauses orbit (preserves Ctrl+Right-Click looting)
+    env.pressModifier("LCTRL")
+    env.mouseButtonDown = true
+    env.dragCursor(40, 20)
+    assertEq(env.viewState.left, nil, "Camera should not orbit while mouse button is held")
+    assertEq(env.viewState.right, nil)
+    assertEq(env.viewState.up, nil)
+    assertEq(env.viewState.down, nil)
+    env.mouseButtonDown = false
+    env.releaseModifier("LCTRL")
 end)
 
 test("Hold bindings and slash commands work and migrate legacy camInvert", function()
@@ -436,23 +447,41 @@ test("Startup chat message can be disabled via setting and /ts startup", functio
     assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_STARTUP_MSG")
 end)
 
-test("Alt flips camera 180 degrees while respecting chat, UI hover, and active steering", function()
+test("Alt flips camera 180 on quick tap release while preserving Alt+Right-Click looting and long holds", function()
     local env = MockWoW.create()
     env.loadAddon()
 
-    -- Tapping LALT flips camera 180 once; holding LALT + pressing RALT does not double-flip
+    -- Quick tap LALT (press -> brief tick -> release) flips camera 180 once on release
     env.pressModifier("LALT")
-    assertEq(#env.cameraFlips, 1, "Pressing LALT should flip camera once")
-    assertEq(env.cameraFlips[1], 180)
+    assertEq(#env.cameraFlips, 0, "Pressing LALT alone should wait for release so Alt+Click works")
+    env.tick(0.08)
     env.pressModifier("RALT")
-    assertEq(#env.cameraFlips, 1, "Pressing RALT while LALT is held should not double-flip")
     env.releaseModifier("RALT")
+    assertEq(#env.cameraFlips, 0, "Should not flip until all Alt keys are released")
     env.releaseModifier("LALT")
-    assertEq(#env.cameraFlips, 1, "Releasing Alt should not flip camera back")
+    assertEq(#env.cameraFlips, 1, "Releasing quick Alt tap should flip camera once")
+    assertEq(env.cameraFlips[1], 180)
+    assertEq(env.frames["TrackpadSteerFrame"]:GetScript("OnUpdate"), nil, "OnUpdate should detach when idle")
+
+    -- Alt+Right-Click on a corpse cancels the flip even if released quickly
+    env.pressModifier("LALT")
+    env.mouseButtonDown = true
+    env.tick(0.05)
+    env.mouseButtonDown = false
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 1, "Clicking while holding Alt should cancel camera flip")
+
+    -- Holding Alt longer than tap window (> 0.35s) cancels flip and detaches OnUpdate
+    env.pressModifier("LALT")
+    env.tick(0.40)
+    assertEq(env.frames["TrackpadSteerFrame"]:GetScript("OnUpdate"), nil, "Expired Alt hold should detach OnUpdate")
+    env.releaseModifier("LALT")
+    assertEq(#env.cameraFlips, 1, "Long Alt hold should not flip camera on release")
 
     -- Typing in chat blocks Alt flip (e.g. macOS Option+3 for pound sign)
     env.keyboardFocus = env.makeMockFrame("ChatFrame1EditBox", UIParent)
     env.pressModifier("LALT")
+    env.tick(0.05)
     env.releaseModifier("LALT")
     assertEq(#env.cameraFlips, 1, "Alt should not flip camera while typing in chat")
     env.keyboardFocus = nil
@@ -461,22 +490,24 @@ test("Alt flips camera 180 degrees while respecting chat, UI hover, and active s
     local chatFrame = env.makeMockFrame("ChatFrame1", UIParent)
     env.mouseFoci = { chatFrame, WorldFrame }
     env.pressModifier("LALT")
+    env.tick(0.05)
     env.releaseModifier("LALT")
     assertEq(#env.cameraFlips, 1, "Alt should not flip camera when hovering ChatFrame1")
 
-    -- While actively mouselooking (Shift held + dragged), Alt STILL flips even if hidden cursor was over UI
+    -- While actively mouselooking (Shift held + dragged), quick Alt tap STILL flips even if hidden cursor was over UI
     env.mouseFoci = { WorldFrame }
     env.pressModifier("LSHIFT")
     env.dragCursor(10, 0)
     assertTrue(env.mouselooking)
     env.mouseFoci = { chatFrame, WorldFrame }
     env.pressModifier("LALT")
+    env.tick(0.05)
     env.releaseModifier("LALT")
-    assertEq(#env.cameraFlips, 2, "Alt should still flip camera while actively steering")
+    assertEq(#env.cameraFlips, 2, "Alt tap should still flip camera while actively steering")
     env.releaseModifier("LSHIFT")
     env.mouseFoci = { WorldFrame }
 
-    -- /ts flip and TrackpadSteer_FlipCamera() trigger flip; /ts flipkey none disables modifier flip
+    -- /ts flip and TrackpadSteer_FlipCamera() trigger flip immediately; /ts flipkey none disables modifier flip
     env.slash("flip")
     assertEq(#env.cameraFlips, 3)
     TrackpadSteer_FlipCamera()
@@ -486,6 +517,7 @@ test("Alt flips camera 180 degrees while respecting chat, UI hover, and active s
     assertEq(TrackpadSteerDB.flipKey, "NONE")
     assertEq(env.settings.notified[#env.settings.notified], "TRACKPADSTEER_FLIP_KEY")
     env.pressModifier("LALT")
+    env.tick(0.05)
     env.releaseModifier("LALT")
     assertEq(#env.cameraFlips, 4, "Alt should not flip when flipKey is NONE")
 end)

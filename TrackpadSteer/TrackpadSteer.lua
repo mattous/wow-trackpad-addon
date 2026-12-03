@@ -135,6 +135,9 @@ local holdStartX, holdStartY = nil, nil
 local holdBindingActive = false
 local cameraModifierActive = false
 local cameraBindingActive = false
+local flipTapPending = false
+local flipTapCancelled = false
+local flipPressTime = 0
 local toggleActive = false
 local togglePaused = false
 local addonStartedMouselook = false
@@ -148,6 +151,7 @@ local activeYawDir = 0         -- -1 left, 0 stopped, 1 right
 local activePitchDir = 0       -- -1 down, 0 stopped, 1 up
 
 local UPDATE_INTERVAL = 0.05   -- 20 Hz safety check when steering/toggled
+local FLIP_TAP_MAX_DURATION = 0.35 -- Max hold duration (seconds) for Alt tap-to-flip
 local BASE_DEGREES_PER_UI_UNIT = 0.35
 local MAX_VIEW_SPEED = 12.0
 
@@ -328,8 +332,8 @@ local function StopCameraOrbit()
 end
 
 local function UpdateCameraOrbit(elapsed)
-    -- Don't fight mouselook steering or text input
-    if IsMouselooking() or IsInputBlocked() then
+    -- Don't fight mouselook steering, text input, or mouse clicks (e.g. Ctrl+Right-Click looting)
+    if IsMouselooking() or IsInputBlocked() or (IsMouseButtonDown and IsMouseButtonDown()) then
         StopCameraOrbit()
         return
     end
@@ -413,7 +417,7 @@ end
 local frame = CreateFrame("Frame", "TrackpadSteerFrame")
 
 local function RefreshUpdateScript()
-    if holdModifierActive or toggleActive or cameraModifierActive or cameraBindingActive then
+    if holdModifierActive or toggleActive or cameraModifierActive or cameraBindingActive or flipTapPending then
         frame:SetScript("OnUpdate", frame.OnUpdateHandler)
     else
         frame:SetScript("OnUpdate", nil)
@@ -432,6 +436,8 @@ local function SyncSteering()
         holdBindingActive = false
         cameraModifierActive = false
         cameraBindingActive = false
+        flipTapPending = false
+        flipTapCancelled = false
         StopSteer()
         StopCameraOrbit()
         UpdateIndicator()
@@ -490,8 +496,18 @@ local function CheckModifierHeld(keyName)
     return false
 end
 
--- Frame update handler (only attached while steering, toggled, or orbiting camera)
+-- Frame update handler (only attached while steering, toggled, orbiting camera, or tracking a flip tap)
 function frame.OnUpdateHandler(_, elapsed)
+    -- Cancel pending flip-camera tap if the player clicks (e.g. Alt+Right-Click looting) or holds past tap window
+    if flipTapPending then
+        local now = GetTime and GetTime() or 0
+        if (IsMouseButtonDown and IsMouseButtonDown()) or (now - flipPressTime > FLIP_TAP_MAX_DURATION) then
+            flipTapPending = false
+            flipTapCancelled = true
+            RefreshUpdateScript()
+        end
+    end
+
     -- Engage modifier steering once cursor moves past the drag threshold (preserves Shift+Right-Click looting)
     if holdModifierActive and not holdModifierEngaged and db and db.enabled then
         if IsMouseButtonDown and IsMouseButtonDown() then
@@ -853,9 +869,12 @@ local function InitSettingsPanel()
     addModifierDropdown(
         "flipKey",
         "Flip Camera 180° Modifier",
-        "Tap this modifier key to instantly flip the camera 180 degrees behind your character.",
+        "Tap and release this modifier key to flip the camera 180 degrees. Holding it or clicking (e.g. Alt+Right-Click looting) cancels the flip.",
         function()
             wipe(heldModifiers)
+            flipTapPending = false
+            flipTapCancelled = false
+            RefreshUpdateScript()
         end
     )
 
@@ -1076,16 +1095,40 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         end
 
         local flipCfg = MODIFIER_CONFIG[db.flipKey]
-        if flipCfg and flipCfg.matches[key] and down == 1 and not uiBlockedOnDown then
-            local otherHeld = false
-            for modKey in pairs(flipCfg.matches) do
-                if modKey ~= key and heldModifiers[modKey] then
-                    otherHeld = true
-                    break
+        if flipCfg and flipCfg.matches[key] then
+            if down == 1 then
+                local otherHeld = false
+                for modKey in pairs(flipCfg.matches) do
+                    if modKey ~= key and heldModifiers[modKey] then
+                        otherHeld = true
+                        break
+                    end
                 end
-            end
-            if not otherHeld then
-                TrackpadSteer_FlipCamera()
+                if not otherHeld then
+                    if uiBlockedOnDown or (IsMouseButtonDown and IsMouseButtonDown()) then
+                        flipTapPending = false
+                        flipTapCancelled = true
+                    else
+                        flipTapPending = true
+                        flipTapCancelled = false
+                        flipPressTime = GetTime and GetTime() or 0
+                    end
+                    RefreshUpdateScript()
+                end
+            else
+                if not CheckModifierHeld(db.flipKey) then
+                    local now = GetTime and GetTime() or 0
+                    local shouldFlip = flipTapPending
+                        and not flipTapCancelled
+                        and not (IsMouseButtonDown and IsMouseButtonDown())
+                        and (now - flipPressTime <= FLIP_TAP_MAX_DURATION)
+                    flipTapPending = false
+                    flipTapCancelled = false
+                    RefreshUpdateScript()
+                    if shouldFlip then
+                        TrackpadSteer_FlipCamera()
+                    end
+                end
             end
         end
 
@@ -1103,6 +1146,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2)
         holdBindingActive = false
         cameraModifierActive = false
         cameraBindingActive = false
+        flipTapPending = false
+        flipTapCancelled = false
         toggleActive = false
         togglePaused = false
         StopSteer()
@@ -1230,7 +1275,10 @@ SlashCmdList["TRACKPADSTEER"] = function(rawInput)
             return
         end
         wipe(heldModifiers)
+        flipTapPending = false
+        flipTapCancelled = false
         db.flipKey = arg
+        RefreshUpdateScript()
         NotifySettingChanged("flipKey")
         Print("Flip camera 180° modifier set to |cffffff00" .. arg .. "|r (" .. MODIFIER_CONFIG[arg].label .. ").")
         if arg ~= "NONE" and (arg == db.holdKey or arg == db.cameraKey) then

@@ -9,8 +9,8 @@ A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addo
 ## Features
 
 - **Hold-to-Steer (default: `Shift`)**: Hold `Shift` (configurable to Left/Right Shift, Option/Alt, Control, or any regular key via WoW's Keybindings menu) and glide your finger on the trackpad to turn your character and camera. Uses a subtle 6 px drag threshold so **`Shift+Right-Click` corpse looting** and `Shift+keybinds` continue working without cursor hijacking.
-- **Hold-to-Move-Camera (default: `Control`)**: Hold `Control` (also configurable or bindable to any key) and glide on the trackpad to orbit the camera around your character without changing which way your character is facing.
-- **Flip Camera 180° (default: `Option / Alt`)**: Tap `Option` / `Alt` (configurable or bindable to any key) to instantly flip the camera 180° behind you—pair with holding `Shift` + a tiny trackpad nudge for a quick about-face.
+- **Hold-to-Move-Camera (default: `Control`)**: Hold `Control` (also configurable or bindable to any key) and glide on the trackpad to orbit the camera around your character without changing which way your character is facing. Automatically pauses while a mouse button is held so `Ctrl+Right-Click` looting stays steady.
+- **Flip Camera 180° (default: `Option / Alt`)**: Quick-tap `Option` / `Alt` (configurable or bindable to any key) to flip the camera 180° behind you—pair with holding `Shift` + a tiny trackpad nudge for a quick about-face. Triggers on tap release and cancels on clicks or long holds so `Alt+Right-Click` auto-looting keeps working.
 - **Toggle Steering**: Tap a bound key (or run `/ts toggle`) to stay in trackpad steering mode hands-free.
 - **Smart Auto-Pause (Toggle Mode)**: Automatically releases your cursor when you open menus, maps, bags, vendors, popups, or chat, and resumes steering as soon as you close them.
 - **UI Click Preservation**: Automatically skips activating modifier steering/orbit when your cursor is hovering over UI elements (chat, bags, quest log, vendors, etc.), so `Shift+Click` links/stack-splitting and `Ctrl+Click` previews keep working normally.

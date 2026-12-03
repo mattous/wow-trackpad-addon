@@ -66,6 +66,7 @@ read_globals = {
 
     -- WoW Lua helpers
     "wipe",
+    "GetTime",
 }
 
 globals = {
@@ -140,6 +141,7 @@ files["tests/*"] = {
         "ClearOverrideBindings",
         "InCombatLockdown",
         "wipe",
+        "GetTime",
         "SlashCmdList",
     },
 }
