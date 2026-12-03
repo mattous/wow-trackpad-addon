@@ -62,11 +62,11 @@ read_globals = {
 
     -- WoW Lua helpers
     "wipe",
-    "SlashCmdList",
 }
 
 globals = {
     -- Addon SavedVariables, keybinding globals & slash commands
+    "SlashCmdList",
     "TrackpadSteerDB",
     "TrackpadSteer_OnHoldBinding",
     "TrackpadSteer_OnCameraBinding",

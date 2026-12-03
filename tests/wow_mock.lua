@@ -45,9 +45,9 @@ local function makeFrame(name, parent, opts)
         return self._shown
     end
 
-    function f:SetSize() end
-    function f:SetPoint() end
-    function f:SetFrameStrata() end
+    f.SetSize = function() end
+    f.SetPoint = function() end
+    f.SetFrameStrata = function() end
 
     function f:GetEffectiveScale()
         return self._scale
@@ -65,16 +65,16 @@ local function makeFrame(name, parent, opts)
         return self._scripts[scriptType]
     end
 
-    function f:CreateTexture()
-        local tex = {}
-        function tex:SetAllPoints() end
-        function tex:SetColorTexture() end
-        return tex
+    f.CreateTexture = function()
+        return {
+            SetAllPoints = function() end,
+            SetColorTexture = function() end,
+        }
     end
 
-    function f:CreateFontString()
+    f.CreateFontString = function()
         local fs = { _text = "" }
-        function fs:SetPoint() end
+        fs.SetPoint = function() end
         function fs:SetText(txt)
             self._text = txt
             f._text = txt

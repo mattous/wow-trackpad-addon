@@ -447,7 +447,7 @@ local function CheckModifierHeld(keyName)
 end
 
 -- Frame update handler (only attached while steering, toggled, or orbiting camera)
-function frame:OnUpdateHandler(elapsed)
+function frame.OnUpdateHandler(_, elapsed)
     -- Drive camera orbit smoothly every frame while camera key is held
     if cameraModifierActive or cameraBindingActive then
         UpdateCameraOrbit(elapsed)
