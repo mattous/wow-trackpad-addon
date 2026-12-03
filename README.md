@@ -26,6 +26,8 @@ A lightweight **World of Warcraft: Forever** (`1.60.1` / Interface `16001`) addo
    ```text
    _forever_/Interface/AddOns/TrackpadSteer/
    ├── Bindings.xml
+   ├── Media/
+   │   └── Icon.tga
    ├── TrackpadSteer.lua
    └── TrackpadSteer.toc
    ```

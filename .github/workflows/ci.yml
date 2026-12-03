@@ -43,6 +43,14 @@ jobs:
               exit 1
             fi
           done < "$TOC"
+          ICON_LINE="$(grep -E '^## IconTexture:[[:space:]]*Interface\\AddOns\\TrackpadSteer\\' "$TOC" | tr -d '\r' || true)"
+          if [[ -n "$ICON_LINE" ]]; then
+            ICON_REL="$(printf '%s' "$ICON_LINE" | sed -E 's/^## IconTexture:[[:space:]]*Interface\\AddOns\\TrackpadSteer\\//' | tr '\\' '/')"
+            if [[ ! -f "TrackpadSteer/${ICON_REL}.tga" && ! -f "TrackpadSteer/${ICON_REL}.blp" && ! -f "TrackpadSteer/${ICON_REL}" ]]; then
+              echo "Error: IconTexture target not found: TrackpadSteer/${ICON_REL}(.tga|.blp)"
+              exit 1
+            fi
+          fi
           echo "TOC validation passed."
 
       - name: Run unit tests
