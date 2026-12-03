@@ -16,8 +16,9 @@
 - `tests/run_tests.lua` — Unit test suite (`lua5.1 tests/run_tests.lua`).
 - `.luacheckrc` — Luacheck config for Lua 5.1 + WoW/addon globals.
 - `.github/workflows/ci.yml` — Runs Luacheck, `xmllint`, `.toc` integrity checks, and unit tests on push/PR.
-- `.github/workflows/release.yml` — Runs checks/tests and publishes `TrackpadSteer-<tag>.zip` on GitHub Releases when a `v*` tag is pushed.
+- `.github/workflows/release.yml` — Runs checks/tests, extracts matching release notes from `CHANGELOG.md`, and publishes `TrackpadSteer-<tag>.zip` on GitHub Releases when a `v*` tag is pushed.
 - `CHANGELOG.md` — Keep a Changelog release history.
+- `LICENSE` — MIT License.
 - `README.md` — User documentation and manual installation instructions.
 
 ## Required Checklist for Changes

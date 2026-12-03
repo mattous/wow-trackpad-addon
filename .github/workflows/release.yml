@@ -32,10 +32,36 @@ jobs:
           zip -r "$ZIP_NAME" TrackpadSteer -x "TrackpadSteer/.DS_Store"
           echo "ZIP_NAME=$ZIP_NAME" >> "$GITHUB_ENV"
 
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          python3 - <<'EOF'
+          import os
+          import re
+
+          version = os.environ["GITHUB_REF_NAME"].lstrip("v")
+          if os.path.isfile("CHANGELOG.md"):
+              with open("CHANGELOG.md", encoding="utf-8") as f:
+                  text = f.read()
+              pattern = re.compile(
+                  r"^## \[" + re.escape(version) + r"\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]:\s*http|\Z)",
+                  re.MULTILINE | re.DOTALL,
+              )
+              match = pattern.search(text)
+              if match and match.group(1).strip():
+                  with open("release_notes.md", "w", encoding="utf-8") as out:
+                      out.write(match.group(1).strip() + "\n")
+          EOF
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" "${ZIP_NAME}" \
-            --title "TrackpadSteer ${GITHUB_REF_NAME}" \
-            --generate-notes
+          if [[ -s release_notes.md ]]; then
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_NAME}" \
+              --title "TrackpadSteer ${GITHUB_REF_NAME}" \
+              --notes-file release_notes.md
+          else
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_NAME}" \
+              --title "TrackpadSteer ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi

@@ -59,6 +59,8 @@ GitHub Actions runs automatically on every push and pull request:
 - **XML & `.toc` validation** (`xmllint` + file existence checks)
 - **Unit tests** (`lua5.1 tests/run_tests.lua` using a lightweight mocked WoW API)
 
-Pushing a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) runs the full test suite and publishes a clean `TrackpadSteer-v0.2.0.zip` on GitHub Releases.
+Pushing a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) runs the full test suite and publishes a clean `TrackpadSteer-v0.2.0.zip` on GitHub Releases using the matching section of [CHANGELOG.md](CHANGELOG.md).
 
-See [CHANGELOG.md](CHANGELOG.md) for release history.
+## License
+
+Licensed under the [MIT License](LICENSE).

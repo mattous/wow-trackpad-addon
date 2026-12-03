@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- MIT `LICENSE` file.
+
+### Changed
+- Automated GitHub Releases now pull curated release notes from the matching version section in `CHANGELOG.md` (with automatic fallback to GitHub-generated notes if no section is found).
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
